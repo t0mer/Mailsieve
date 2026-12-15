@@ -1,19 +1,13 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
-import { AppRoutes } from "@/App";
 import { buildCurl, parseSpec, shellQuote } from "@/lib/openapi";
 import { settingsStore } from "@/lib/settings";
 import { openApiDocument } from "../../worker/openapi";
-import { jsonResponse, mockApi } from "./fixtures";
+import { renderRoute, jsonResponse, mockApi } from "./fixtures";
 
 function renderApi() {
-  return render(
-    <MemoryRouter initialEntries={["/api"]}>
-      <AppRoutes />
-    </MemoryRouter>,
-  );
+  return renderRoute("/api");
 }
 
 const region = (name: string | RegExp) => screen.getByRole("region", { name });
@@ -22,9 +16,14 @@ beforeEach(() => settingsStore.reload());
 
 describe("API view", () => {
   it("shows a loading state, then every endpoint from the live document", async () => {
-    mockApi({ "/api/openapi.json": () => jsonResponse(openApiDocument) });
-    renderApi();
+    let release: () => void = () => {};
+    mockApi({
+      "/api/openapi.json": () =>
+        new Promise<Response>((r) => (release = () => r(jsonResponse(openApiDocument)))),
+    });
+    await renderApi();
     expect(screen.getByText("Loading the API description…")).toBeInTheDocument();
+    release();
     expect(await screen.findByRole("heading", { name: "Mailsieve API" })).toBeInTheDocument();
     for (const path of ["/api/check", "/api/health", "/api/openapi.json"]) {
       expect(screen.getAllByText(path, { selector: "code" }).length).toBeGreaterThan(0);
@@ -36,7 +35,7 @@ describe("API view", () => {
 
   it("builds curl snippets for the current origin", async () => {
     mockApi({ "/api/openapi.json": () => jsonResponse(openApiDocument) });
-    renderApi();
+    await renderApi();
     await screen.findByRole("heading", { name: "Mailsieve API" });
     expect(region("curl for GET /api/check")).toHaveTextContent(
       `curl -sS '${window.location.origin}/api/check?email=postmaster%40gmail.com'`,
@@ -50,7 +49,7 @@ describe("API view", () => {
   it("adds the bearer header via an env var, never the token itself", async () => {
     settingsStore.set({ apiToken: "super-secret-token", bulkDelayMs: 500, defaultFresh: false });
     mockApi({ "/api/openapi.json": () => jsonResponse(openApiDocument) });
-    renderApi();
+    await renderApi();
     await screen.findByRole("heading", { name: "Mailsieve API" });
     expect(region("curl for GET /api/check")).toHaveTextContent(
       "Authorization: Bearer $MAILSIEVE_TOKEN",
@@ -61,7 +60,7 @@ describe("API view", () => {
 
   it("shows example request and response bodies", async () => {
     mockApi({ "/api/openapi.json": () => jsonResponse(openApiDocument) });
-    renderApi();
+    await renderApi();
     await screen.findByRole("heading", { name: "Mailsieve API" });
     expect(region("POST /api/check request body")).toHaveTextContent('"fresh": false');
     expect(region("GET /api/check example response")).toHaveTextContent('"verdict": "deliverable"');
@@ -76,7 +75,7 @@ describe("API view", () => {
           : jsonResponse(openApiDocument),
     });
     const user = userEvent.setup();
-    renderApi();
+    await renderApi();
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Couldn't load the API description");
     fail = false;
@@ -86,18 +85,18 @@ describe("API view", () => {
 
   it("treats a non-OpenAPI response as an error", async () => {
     mockApi({ "/api/openapi.json": () => jsonResponse({ hello: "world" }) });
-    renderApi();
+    await renderApi();
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the API description");
   });
 });
 
 describe("openapi helpers", () => {
-  it("shell-quotes single quotes safely", () => {
+  it("shell-quotes single quotes safely", async () => {
     expect(shellQuote("it's")).toBe(`'it'\\''s'`);
     expect(shellQuote("$(rm -rf /)")).toBe("'$(rm -rf /)'");
   });
 
-  it("parses operations, parameters and bearer security", () => {
+  it("parses operations, parameters and bearer security", async () => {
     const spec = parseSpec(openApiDocument);
     const get = spec.operations.find((op) => op.method === "GET" && op.path === "/api/check");
     expect(get?.bearer).toBe(true);

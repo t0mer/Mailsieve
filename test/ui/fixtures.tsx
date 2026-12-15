@@ -1,5 +1,8 @@
 import type { CheckResult } from "@shared/types";
+import { act, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
+import { AppRoutes } from "@/App";
 
 export function makeResult(overrides: Partial<CheckResult> = {}): CheckResult {
   return {
@@ -54,4 +57,29 @@ export function mockApi(handlers: Record<string, Handler>) {
     if (!handler) throw new Error(`unexpected fetch ${url.pathname}`);
     return handler(url, init);
   });
+}
+
+const ROUTE_MODULES = () =>
+  Promise.all([
+    import("@/routes/Bulk"),
+    import("@/routes/History"),
+    import("@/routes/Api"),
+    import("@/routes/Settings"),
+    import("@/routes/NotFound"),
+  ]);
+
+/** Renders the app at `path` and waits for lazily loaded routes (works with fake timers). */
+export async function renderRoute(path: string) {
+  await ROUTE_MODULES();
+  const utils = render(
+    <MemoryRouter initialEntries={[path]}>
+      <AppRoutes />
+    </MemoryRouter>,
+  );
+  for (let i = 0; i < 10 && screen.queryByText("Loading page…"); i++) {
+    await act(async () => {
+      await ROUTE_MODULES();
+    });
+  }
+  return utils;
 }

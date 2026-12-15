@@ -21,6 +21,11 @@ export default tseslint.config(
     },
   },
   {
+    // Test helpers mix components and functions; fast refresh doesn't apply.
+    files: ["test/ui/**/*.{ts,tsx}"],
+    rules: { "react-refresh/only-export-components": "off" },
+  },
+  {
     // shadcn-generated primitives export variants next to components.
     files: ["src/components/ui/**/*.tsx"],
     rules: { "react-refresh/only-export-components": "off" },

@@ -1,18 +1,12 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AppRoutes } from "@/App";
 import { historyStore } from "@/hooks/useHistory";
 import { settingsStore } from "@/lib/settings";
-import { jsonResponse, makeResult, mockApi } from "./fixtures";
+import { renderRoute, jsonResponse, makeResult, mockApi } from "./fixtures";
 
 function renderBulk() {
-  return render(
-    <MemoryRouter initialEntries={["/bulk"]}>
-      <AppRoutes />
-    </MemoryRouter>,
-  );
+  return renderRoute("/bulk");
 }
 
 const textarea = () => screen.getByLabelText("Addresses");
@@ -25,7 +19,7 @@ beforeEach(() => {
 describe("Bulk view", () => {
   it("shows pre-flight counts and the invalid list", async () => {
     mockApi({});
-    renderBulk();
+    await renderBulk();
     fireEvent.change(textarea(), {
       target: { value: "a@example.com\nA@example.com\nbad\nb@example.com" },
     });
@@ -40,9 +34,9 @@ describe("Bulk view", () => {
     expect(screen.getByText("bad")).toBeInTheDocument();
   });
 
-  it("disables Start with nothing valid", () => {
+  it("disables Start with nothing valid", async () => {
     mockApi({});
-    renderBulk();
+    await renderBulk();
     expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
   });
 
@@ -64,7 +58,7 @@ describe("Bulk view", () => {
           : jsonResponse(makeResult({ email }));
       },
     });
-    renderBulk();
+    await renderBulk();
     fireEvent.change(textarea(), {
       target: { value: "good@example.com, bad@example.com; good2@example.com" },
     });
@@ -100,7 +94,7 @@ describe("Bulk view", () => {
         );
       },
     });
-    renderBulk();
+    await renderBulk();
     fireEvent.change(textarea(), {
       target: { value: "m@example.com\nz@example.com\na@example.com" },
     });
@@ -134,7 +128,7 @@ describe("Bulk view", () => {
         return jsonResponse(makeResult({ email: url.searchParams.get("email") ?? "" }));
       },
     });
-    renderBulk();
+    await renderBulk();
     fireEvent.change(textarea(), { target: { value: "a@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Check 1 address" }));
     await act(() => vi.advanceTimersByTimeAsync(300));
@@ -154,7 +148,7 @@ describe("Bulk view", () => {
     mockApi({
       "/api/check": () => jsonResponse({ error: { code: "UNAUTHORIZED", message: "x" } }, 401),
     });
-    renderBulk();
+    await renderBulk();
     fireEvent.change(textarea(), { target: { value: "a@example.com\nb@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Check 2 addresses" }));
     await act(() => vi.advanceTimersByTimeAsync(100));
@@ -172,7 +166,7 @@ describe("Bulk view", () => {
   it("loads addresses from a chosen file", async () => {
     mockApi({});
     const user = userEvent.setup();
-    const { container } = renderBulk();
+    const { container } = await renderBulk();
     const input = container.querySelector<HTMLInputElement>('input[type="file"]');
     if (!input) throw new Error("file input missing");
     await user.upload(
@@ -185,7 +179,7 @@ describe("Bulk view", () => {
   it("rejects files that are too big or of the wrong type", async () => {
     mockApi({});
     const user = userEvent.setup({ applyAccept: false });
-    const { container } = renderBulk();
+    const { container } = await renderBulk();
     const input = container.querySelector<HTMLInputElement>('input[type="file"]');
     if (!input) throw new Error("file input missing");
     await user.upload(input, new File(["x"], "photo.png", { type: "image/png" }));
@@ -203,7 +197,7 @@ describe("Bulk view", () => {
       "/api/check": (url) =>
         jsonResponse(makeResult({ email: url.searchParams.get("email") ?? "" })),
     });
-    renderBulk();
+    await renderBulk();
     fireEvent.change(textarea(), { target: { value: "a@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Check 1 address" }));
     await act(() => vi.advanceTimersByTimeAsync(100));

@@ -1,18 +1,12 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AppRoutes } from "@/App";
 import { historyStore } from "@/hooks/useHistory";
 import { settingsStore } from "@/lib/settings";
-import { jsonResponse, makeResult, mockApi } from "./fixtures";
+import { renderRoute, jsonResponse, makeResult, mockApi } from "./fixtures";
 
 function renderCheck() {
-  return render(
-    <MemoryRouter initialEntries={["/"]}>
-      <AppRoutes />
-    </MemoryRouter>,
-  );
+  return renderRoute("/");
 }
 
 const input = () => screen.getByLabelText("Email address");
@@ -24,17 +18,17 @@ beforeEach(() => {
 });
 
 describe("Check view", () => {
-  it("shows the empty state with example chips", () => {
+  it("shows the empty state with example chips", async () => {
     mockApi({});
-    renderCheck();
+    await renderCheck();
     expect(screen.getByRole("heading", { name: /really exists/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "postmaster@gmail.com" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "someone@example.com" })).toBeInTheDocument();
   });
 
-  it("uses an accessible email input", () => {
+  it("uses an accessible email input", async () => {
     mockApi({});
-    renderCheck();
+    await renderCheck();
     expect(input()).toHaveAttribute("type", "email");
     expect(input()).toHaveAttribute("autocomplete", "email");
     expect(input()).toHaveAttribute("inputmode", "email");
@@ -43,7 +37,7 @@ describe("Check view", () => {
   it("validates client-side and links the error to the input", async () => {
     const fetchSpy = mockApi({});
     const user = userEvent.setup();
-    renderCheck();
+    await renderCheck();
     await user.type(input(), "not-an-email");
     await user.click(submit());
     const error = screen.getByRole("alert");
@@ -62,7 +56,7 @@ describe("Check view", () => {
     let resolve: (response: Response) => void = () => {};
     mockApi({ "/api/check": () => new Promise<Response>((r) => (resolve = r)) });
     const user = userEvent.setup();
-    renderCheck();
+    await renderCheck();
     await user.type(input(), "  postmaster@gmail.com {Enter}");
 
     expect(screen.getByRole("status", { name: "" })).toBeInTheDocument();
@@ -90,7 +84,7 @@ describe("Check view", () => {
   it("trims the address and sends fresh=1 when bypassing the cache", async () => {
     const fetchSpy = mockApi({ "/api/check": () => jsonResponse(makeResult()) });
     const user = userEvent.setup();
-    renderCheck();
+    await renderCheck();
     await user.click(screen.getByRole("switch", { name: "Bypass cache" }));
     await user.type(input(), "  postmaster@gmail.com  ");
     await user.click(submit());
@@ -103,7 +97,7 @@ describe("Check view", () => {
     settingsStore.set({ apiToken: "secret-token", bulkDelayMs: 500, defaultFresh: false });
     const fetchSpy = mockApi({ "/api/check": () => jsonResponse(makeResult()) });
     const user = userEvent.setup();
-    renderCheck();
+    await renderCheck();
     await user.type(input(), "postmaster@gmail.com{Enter}");
     await screen.findByText("Mailbox exists");
     const call = fetchSpy.mock.calls.find(([url]) => String(url).startsWith("/api/check"));
@@ -125,7 +119,7 @@ describe("Check view", () => {
         ),
     });
     const user = userEvent.setup();
-    renderCheck();
+    await renderCheck();
     await user.type(input(), "jane@gmial.com{Enter}");
     await user.click(await screen.findByRole("button", { name: "jane@gmail.com" }));
     expect(await screen.findByText("Mailbox exists")).toBeInTheDocument();
@@ -145,7 +139,7 @@ describe("Check view", () => {
       "/api/check": () => jsonResponse({ error: { code, message: "internal detail" } }, status),
     });
     const user = userEvent.setup();
-    renderCheck();
+    await renderCheck();
     await user.type(input(), "user@example.org{Enter}");
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(title);
@@ -159,7 +153,7 @@ describe("Check view", () => {
       "/api/check": () => jsonResponse({ error: { code: "UNAUTHORIZED", message: "x" } }, 401),
     });
     const user = userEvent.setup();
-    renderCheck();
+    await renderCheck();
     await user.type(input(), "user@example.org{Enter}");
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("API token required");
@@ -176,7 +170,7 @@ describe("Check view", () => {
       },
     });
     const user = userEvent.setup();
-    renderCheck();
+    await renderCheck();
     await user.type(input(), "user@example.org{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach Mailsieve");
   });
@@ -190,7 +184,7 @@ describe("Check view", () => {
         }),
     });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    renderCheck();
+    await renderCheck();
     await user.type(input(), "user@example.org{Enter}");
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("Too many checks — try again in 3 s.")).toHaveAttribute(
@@ -226,7 +220,7 @@ describe("Check view", () => {
       },
     });
     const user = userEvent.setup();
-    renderCheck();
+    await renderCheck();
     await user.type(input(), "slow@example.org{Enter}");
     await user.clear(input());
     await user.type(input(), "fast@example.org{Enter}");
@@ -239,7 +233,7 @@ describe("Check view", () => {
     mockApi({ "/api/check": () => jsonResponse(makeResult()) });
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
-    renderCheck();
+    await renderCheck();
     await user.type(input(), "postmaster@gmail.com{Enter}");
     await user.click(await screen.findByRole("button", { name: "Copy JSON" }));
     expect(writeText).toHaveBeenCalledOnce();
@@ -251,7 +245,7 @@ describe("Check view", () => {
   it("toggles the raw response panel", async () => {
     mockApi({ "/api/check": () => jsonResponse(makeResult()) });
     const user = userEvent.setup();
-    renderCheck();
+    await renderCheck();
     await user.type(input(), "postmaster@gmail.com{Enter}");
     const toggle = await screen.findByRole("button", { name: "Raw response" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");

@@ -1,8 +1,7 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
-import { AppRoutes } from "@/App";
+import { renderRoute } from "./fixtures";
 import { installMatchMedia } from "./media";
 
 function mockHealth(body: unknown, ok = true) {
@@ -16,11 +15,7 @@ function mockHealth(body: unknown, ok = true) {
 }
 
 function renderAt(path: string) {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <AppRoutes />
-    </MemoryRouter>,
-  );
+  return renderRoute(path);
 }
 
 const healthy = { status: "ok", version: "2026.12.0", upstream: "reachable" };
@@ -28,7 +23,7 @@ const healthy = { status: "ok", version: "2026.12.0", upstream: "reachable" };
 describe("AppShell", () => {
   it("renders landmarks, skip link and the page title", async () => {
     mockHealth(healthy);
-    renderAt("/");
+    await renderAt("/");
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main");
     expect(screen.getByRole("banner")).toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveAttribute("id", "main");
@@ -38,9 +33,9 @@ describe("AppShell", () => {
     expect(await screen.findByText("Upstream reachable")).toBeInTheDocument();
   });
 
-  it("marks the current nav item with aria-current", () => {
+  it("marks the current nav item with aria-current", async () => {
     mockHealth(healthy);
-    renderAt("/history");
+    await renderAt("/history");
     const navs = screen.getAllByRole("navigation", { name: "Main" });
     for (const nav of navs) {
       expect(within(nav).getByRole("link", { name: "History" })).toHaveAttribute(
@@ -54,7 +49,7 @@ describe("AppShell", () => {
   it("navigates and moves focus to main", async () => {
     mockHealth(healthy);
     const user = userEvent.setup();
-    renderAt("/");
+    await renderAt("/");
     const [sidebarNav] = screen.getAllByRole("navigation", { name: "Main" });
     if (!sidebarNav) throw new Error("navigation missing");
     await user.click(within(sidebarNav).getByRole("link", { name: "Bulk" }));
@@ -62,35 +57,35 @@ describe("AppShell", () => {
     expect(screen.getByRole("main")).toHaveFocus();
   });
 
-  it("shows a not-found page for unknown paths", () => {
+  it("shows a not-found page for unknown paths", async () => {
     mockHealth(healthy);
-    renderAt("/nope");
+    await renderAt("/nope");
     expect(screen.getByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Go to Check" })).toHaveAttribute("href", "/");
   });
 
   it("reports the API as offline when /api/health fails", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
-    renderAt("/");
+    await renderAt("/");
     expect(await screen.findByText("API offline")).toBeInTheDocument();
   });
 
   it("survives a malformed health body", async () => {
     mockHealth({ status: "ok", version: "x" });
-    renderAt("/");
+    await renderAt("/");
     expect(await screen.findByText("Upstream unreachable")).toBeInTheDocument();
   });
 
   it("reports an unreachable upstream", async () => {
     mockHealth({ ...healthy, upstream: "unreachable" });
-    renderAt("/");
+    await renderAt("/");
     expect(await screen.findByText("Upstream unreachable")).toBeInTheDocument();
   });
 
   it("refreshes health every 60 seconds", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const fetchSpy = mockHealth(healthy);
-    renderAt("/");
+    await renderAt("/");
     await screen.findByText("Upstream reachable");
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     await act(() => vi.advanceTimersByTimeAsync(60_000));
@@ -100,12 +95,12 @@ describe("AppShell", () => {
   it("persists the desktop sidebar collapse state", async () => {
     mockHealth(healthy);
     const user = userEvent.setup();
-    const { unmount } = renderAt("/");
+    const { unmount } = await renderAt("/");
     await user.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(localStorage.getItem("mailsieve-sidebar-collapsed")).toBe("true");
     unmount();
 
-    renderAt("/");
+    await renderAt("/");
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toHaveAttribute(
       "aria-expanded",
       "false",
@@ -124,7 +119,7 @@ describe("AppShell", () => {
     installMatchMedia({ width: 900 });
     mockHealth(healthy);
     const user = userEvent.setup();
-    renderAt("/");
+    await renderAt("/");
     const expand = screen.getByRole("button", { name: "Expand sidebar" });
     await user.click(expand);
     expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBeInTheDocument();
@@ -134,7 +129,7 @@ describe("AppShell", () => {
   it("switches theme from the dropdown", async () => {
     mockHealth(healthy);
     const user = userEvent.setup();
-    renderAt("/");
+    await renderAt("/");
     const [themeButton] = screen.getAllByRole("button", { name: /Theme/ });
     if (!themeButton) throw new Error("theme toggle missing");
     await user.click(themeButton);
