@@ -24,10 +24,10 @@ export async function runCheck(
   const ttl = cacheTtl(c.env);
   // Upstream is asked about the base mailbox; the caller still sees their own spelling.
   const target = stripSubaddress(email);
-  const respond = (result: CheckResult): CheckResult => {
+  const respond = async (result: CheckResult): Promise<CheckResult> => {
     const out: CheckResult =
       target === email ? { ...result, email } : { ...result, email, checkedAs: target };
-    remember(c, out);
+    await remember(c, out);
     return out;
   };
 
@@ -51,16 +51,19 @@ export async function runCheck(
   return respond(result);
 }
 
-/** Saves a successful check for signed-in and API-token callers; anonymous checks are not kept. */
-function remember(c: AppContext, result: CheckResult): void {
+/**
+ * Saves a successful check for signed-in and API-token callers; anonymous
+ * checks are not kept. Awaited (not waitUntil) so a History reload right after
+ * the response already sees the entry. A failed save never fails the check.
+ */
+async function remember(c: AppContext, result: CheckResult): Promise<void> {
   const caller = c.get("caller");
   if (caller !== "session" && caller !== "token") return;
-  const log = c.get("log");
-  c.executionCtx.waitUntil(
-    saveCheck(c.env.HISTORY_DB, result, caller === "token" ? "api" : "web").catch((err: unknown) =>
-      log.warn("history save failed", { error: String(err) }),
-    ),
-  );
+  try {
+    await saveCheck(c.env.HISTORY_DB, result, caller === "token" ? "api" : "web");
+  } catch (err) {
+    c.get("log").warn("history save failed", { error: String(err) });
+  }
 }
 
 async function readJsonBody(c: AppContext): Promise<Record<string, unknown>> {

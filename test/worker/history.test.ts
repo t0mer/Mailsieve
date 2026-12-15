@@ -84,6 +84,25 @@ describe("saving checks", () => {
     expect((await list())[0]).toMatchObject({ email: `${user}+news@${domain}`, checkedAs: base });
   });
 
+  it("a failed save never fails the check", async () => {
+    const email = uniqueEmail();
+    mockUpstream({ check: () => asUpstream(email, deliverable) });
+    const broken = {
+      prepare: () => {
+        throw new Error("D1 down");
+      },
+      batch: () => Promise.reject(new Error("D1 down")),
+    } as unknown as D1Database;
+    const res = await call(
+      `/api/check?email=${email}`,
+      { ...ADMIN, HISTORY_DB: broken },
+      {
+        headers: { Cookie: cookie },
+      },
+    );
+    expect(res.status).toBe(200);
+  });
+
   it("a cache hit is saved too", async () => {
     const email = uniqueEmail();
     const { calls } = mockUpstream({ check: () => asUpstream(email, deliverable) });
