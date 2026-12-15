@@ -1,6 +1,6 @@
 import type { ApiTokenInfo } from "@shared/types";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { CodeBlock } from "@/components/CodeBlock";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -50,7 +50,8 @@ export function ApiTokensCard() {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [created, setCreated] = useState<{ name: string; token: string } | null>(null);
+  const [created, setCreated] = useState<{ id: string; name: string; token: string } | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
   const ids = { name: useId(), help: useId(), error: useId() };
 
   const submit = async (event: FormEvent) => {
@@ -63,8 +64,8 @@ export function ApiTokensCard() {
     setError(null);
     setBusy(true);
     try {
-      const token = await create(trimmed);
-      setCreated({ name: trimmed, token });
+      const { token, entry } = await create(trimmed);
+      setCreated({ id: entry.id, name: entry.name, token });
       setName("");
     } catch (err) {
       setError(friendlyError(err).message);
@@ -76,6 +77,10 @@ export function ApiTokensCard() {
   const onRevoke = async (token: ApiTokenInfo) => {
     try {
       await revoke(token);
+      // The one-time panel must not keep offering a token that no longer works.
+      setCreated((c) => (c?.id === token.id ? null : c));
+      // The row (and the dialog's trigger) is gone, so give focus a sensible home.
+      nameInput.current?.focus();
       toast.success(`Revoked "${token.name}"`);
     } catch (err) {
       toast.error(friendlyError(err).message);
@@ -95,8 +100,13 @@ export function ApiTokensCard() {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
+        {/* Announce the new token without reading the secret aloud. */}
+        <p role="status" className="sr-only">
+          {created ? `Token "${created.name}" created. Copy it now; you won't see it again.` : ""}
+        </p>
         {created && (
-          <Alert>
+          // Not a live region: role="alert" would make screen readers read the token itself.
+          <Alert role="group" aria-label={`New token ${created.name}`}>
             <KeyRound aria-hidden="true" />
             <AlertTitle>Token &quot;{created.name}&quot; created</AlertTitle>
             <AlertDescription className="flex flex-col gap-3">
@@ -118,6 +128,7 @@ export function ApiTokensCard() {
           <Label htmlFor={ids.name}>Token name</Label>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input
+              ref={nameInput}
               id={ids.name}
               value={name}
               maxLength={NAME_MAX}

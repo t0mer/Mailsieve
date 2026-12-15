@@ -44,7 +44,7 @@ export function useApiTokens() {
   }, []);
 
   /** Returns the new token so the caller can show it once. */
-  const create = useCallback(async (name: string): Promise<string> => {
+  const create = useCallback(async (name: string): Promise<CreatedApiToken> => {
     try {
       const created = await apiRequest<CreatedApiToken>("/api/tokens", {
         init: {
@@ -54,7 +54,7 @@ export function useApiTokens() {
         },
       });
       setState((s) => (s.status === "ready" ? { ...s, tokens: [created.entry, ...s.tokens] } : s));
-      return created.token;
+      return created;
     } catch (error) {
       handleAuthError(error);
       throw error;

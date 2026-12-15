@@ -115,7 +115,7 @@ describe("API tokens", () => {
         new Promise<Response>((r) => (release = () => r(jsonResponse({ tokens: [] })))),
     });
     await renderSettings();
-    expect(within(card()).getByRole("status")).toHaveTextContent("Loading API tokens…");
+    expect(within(card()).getByText("Loading API tokens…")).toBeInTheDocument();
     release();
     expect(await within(card()).findByText("No tokens yet")).toBeInTheDocument();
   });
@@ -157,7 +157,16 @@ describe("API tokens", () => {
     expect(posts).toEqual([{ name: "CRM sync" }]);
     const shown = await within(card()).findByRole("region", { name: "New API token" });
     expect(shown).toHaveTextContent(secret);
-    expect(within(card()).getByText(/you won.t see it again/)).toBeInTheDocument();
+    const panel = within(card()).getByRole("group", { name: "New token CRM sync" });
+    expect(panel).toHaveTextContent(/you won.t see it again/);
+    // Screen readers hear that a token was created, but not the token itself.
+    const announced = within(card())
+      .getAllByRole("status")
+      .map((s) => s.textContent ?? "")
+      .join(" ");
+    expect(announced).toContain('Token "CRM sync" created');
+    expect(announced).not.toContain(secret);
+    expect(within(card()).queryByRole("alert")).not.toBeInTheDocument();
     expect(within(card()).getByRole("list", { name: "API tokens" })).toHaveTextContent("CRM sync");
     expect(within(card()).getByLabelText("Token name")).toHaveValue("");
 
@@ -208,6 +217,51 @@ describe("API tokens", () => {
     expect(await within(card()).findByText("No tokens yet")).toBeInTheDocument();
     const del = fetchSpy.mock.calls.find(([url]) => String(url).endsWith(TOKEN.id));
     expect(del?.[1]?.method).toBe("DELETE");
+  });
+
+  it("clears a just-created token's panel when it is revoked, and keeps focus in the card", async () => {
+    const secret = "ms_Ab3xSECRETSECRETSECRETSECRETSECRETSECRET1";
+    let tokens: (typeof TOKEN)[] = [];
+    mockApi({
+      "/api/tokens": (_url, init) => {
+        if (init?.method === "POST") {
+          tokens = [TOKEN];
+          return jsonResponse({ token: secret, entry: TOKEN });
+        }
+        return jsonResponse({ tokens });
+      },
+      [`/api/tokens/${TOKEN.id}`]: () => new Response(null, { status: 204 }),
+    });
+    const user = userEvent.setup();
+    await renderSettings();
+    await user.type(await within(card()).findByLabelText("Token name"), "CRM sync");
+    await user.click(within(card()).getByRole("button", { name: "Generate token" }));
+    await within(card()).findByRole("region", { name: "New API token" });
+
+    await user.click(within(card()).getByRole("button", { name: "Revoke CRM sync" }));
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Revoke token" }),
+    );
+    await within(card()).findByText("No tokens yet");
+    expect(screen.queryByText(secret)).not.toBeInTheDocument();
+    await waitFor(() => expect(within(card()).getByLabelText("Token name")).toHaveFocus());
+  });
+
+  it("keeps the token and reports the error when a revoke fails", async () => {
+    mockApi({
+      "/api/tokens": () => jsonResponse({ tokens: [TOKEN] }),
+      [`/api/tokens/${TOKEN.id}`]: () => new Response("boom", { status: 500 }),
+    });
+    const user = userEvent.setup();
+    await renderSettings();
+    await user.click(await within(card()).findByRole("button", { name: "Revoke CRM sync" }));
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Revoke token" }),
+    );
+    expect(
+      await screen.findByText("The server hit an unexpected error. Please try again."),
+    ).toBeInTheDocument();
+    expect(within(card()).getByRole("list", { name: "API tokens" })).toHaveTextContent("CRM sync");
   });
 
   it("shows an error state with retry", async () => {
