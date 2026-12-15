@@ -5,7 +5,7 @@ import type { UsageReport } from "../../shared/types";
 import { clearHistory } from "../../worker/lib/history";
 import { createSession, SESSION_COOKIE } from "../../worker/lib/session";
 import { createToken, revokeToken } from "../../worker/lib/tokens";
-import { resetPruneClock, USAGE_RETENTION_MS } from "../../worker/lib/usage";
+import { queryUsage, resetPruneClock, USAGE_RETENTION_MS } from "../../worker/lib/usage";
 import { resetSecretCache } from "../../worker/upstream/mailboxlayer";
 import {
   call,
@@ -274,6 +274,25 @@ describe("GET /api/usage", () => {
     expect(body.tokens.map((t) => t.id)).not.toContain(c);
     expect(body.tokens.map((t) => t.id)).toContain(d);
     expect(JSON.stringify(body)).not.toMatch(/token_hash|[0-9a-f]{64}/);
+  });
+
+  it("reads the usage rows in a single query", async () => {
+    const sql: string[] = [];
+    const spy = new Proxy(db, {
+      get(target, prop) {
+        if (prop === "prepare") {
+          return (q: string) => {
+            sql.push(q);
+            return target.prepare(q);
+          };
+        }
+        const value = Reflect.get(target, prop) as unknown;
+        return typeof value === "function" ? (value as () => unknown).bind(target) : value;
+      },
+    });
+    await queryUsage(spy, { from: H - HOUR, to: H + 3 * HOUR, tokenIds: null });
+    const scans = sql.flatMap((q) => q.match(/FROM api_usage/g) ?? []);
+    expect(scans).toHaveLength(1);
   });
 
   it("filters buckets and outcomes by token but keeps the token list", async () => {

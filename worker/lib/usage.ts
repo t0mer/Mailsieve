@@ -114,67 +114,95 @@ export interface UsageQuery {
 
 const HOUR_MS = 3600 * 1000;
 
-/** Hourly UTC totals for [from, to), plus every token the dashboard can filter by. */
+/**
+ * Hourly UTC totals for [from, to), plus every token the dashboard can filter by.
+ * The usage rows are read once (D1 bills rows read): buckets, outcomes and the
+ * revoked tokens worth listing are all derived from that one grouped scan.
+ */
 export async function queryUsage(db: D1Database, q: UsageQuery): Promise<UsageReport> {
   await ensureSchema(db);
   const ids = q.tokenIds;
   const tokenFilter = ids ? ` AND token_id IN (${ids.map(() => "?").join(", ")})` : "";
-  const args = [q.from, q.to, ...(ids ?? [])];
+  const unfiltered = !ids;
 
-  const [buckets, outcomes, tokens] = await db.batch<Record<string, unknown>>([
+  const [grouped, tokenRows] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
-        `SELECT (ts / ${HOUR_MS}) * ${HOUR_MS} AS hour, token_id, endpoint, COUNT(*) AS calls,
-                SUM(outcome = 'ok') AS ok, SUM(outcome != 'ok') AS errors,
-                SUM(COALESCE(cached, 0)) AS cached
+        `SELECT (ts / ${HOUR_MS}) * ${HOUR_MS} AS hour, token_id, endpoint, outcome,
+                COUNT(*) AS calls, SUM(COALESCE(cached, 0)) AS cached
            FROM api_usage WHERE ts >= ? AND ts < ?${tokenFilter}
-          GROUP BY hour, token_id, endpoint ORDER BY hour, token_id, endpoint`,
+          GROUP BY hour, token_id, endpoint, outcome`,
       )
-      .bind(...args),
-    db
-      .prepare(
-        `SELECT token_id, endpoint, outcome, COUNT(*) AS calls
-           FROM api_usage WHERE ts >= ? AND ts < ?${tokenFilter}
-          GROUP BY token_id, endpoint, outcome ORDER BY calls DESC, outcome`,
-      )
-      .bind(...args),
-    db
-      .prepare(
-        `SELECT id, name, prefix, created_at, last_used_at, revoked_at FROM api_tokens
-          WHERE revoked_at IS NULL
-             OR id IN (SELECT DISTINCT token_id FROM api_usage WHERE ts >= ? AND ts < ?)
-          ORDER BY created_at, rowid`,
-      )
-      .bind(q.from, q.to),
+      .bind(q.from, q.to, ...(ids ?? [])),
+    db.prepare(
+      "SELECT id, name, prefix, created_at, last_used_at, revoked_at FROM api_tokens ORDER BY created_at, rowid",
+    ),
   ]);
 
   const num = (v: unknown) => Number(v ?? 0);
   const iso = (v: unknown) => new Date(num(v)).toISOString();
-  return {
-    from: new Date(q.from).toISOString(),
-    to: new Date(q.to).toISOString(),
-    tokens: (tokens?.results ?? []).map((r): UsageToken => ({
+  const buckets = new Map<string, UsageBucket>();
+  const outcomes = new Map<string, UsageOutcomeCount>();
+  const withUsage = new Set<string>();
+  for (const r of grouped?.results ?? []) {
+    const tokenId = String(r.token_id);
+    const endpoint = r.endpoint as UsageEndpoint;
+    const outcome = r.outcome as UsageOutcome;
+    const calls = num(r.calls);
+    withUsage.add(tokenId);
+
+    const hour = iso(r.hour);
+    const bKey = `${hour}|${tokenId}|${endpoint}`;
+    const b = buckets.get(bKey) ?? {
+      hour,
+      tokenId,
+      endpoint,
+      calls: 0,
+      ok: 0,
+      errors: 0,
+      cached: 0,
+    };
+    b.calls += calls;
+    if (outcome === "ok") b.ok += calls;
+    else b.errors += calls;
+    b.cached += num(r.cached);
+    buckets.set(bKey, b);
+
+    const oKey = `${tokenId}|${endpoint}|${outcome}`;
+    const o = outcomes.get(oKey) ?? { tokenId, endpoint, outcome, calls: 0 };
+    o.calls += calls;
+    outcomes.set(oKey, o);
+  }
+
+  // Active tokens, plus revoked ones with usage in range. With a token filter the
+  // scan only saw the picked tokens, so keep every revoked one that was picked.
+  const tokens = (tokenRows?.results ?? [])
+    .filter(
+      (r) =>
+        r.revoked_at === null ||
+        withUsage.has(String(r.id)) ||
+        (!unfiltered && ids.includes(String(r.id))),
+    )
+    .map((r): UsageToken => ({
       id: String(r.id),
       name: String(r.name),
       prefix: String(r.prefix),
       revoked: r.revoked_at !== null,
       createdAt: iso(r.created_at),
       lastUsedAt: r.last_used_at === null ? null : iso(r.last_used_at),
-    })),
-    buckets: (buckets?.results ?? []).map((r): UsageBucket => ({
-      hour: iso(r.hour),
-      tokenId: String(r.token_id),
-      endpoint: r.endpoint as UsageEndpoint,
-      calls: num(r.calls),
-      ok: num(r.ok),
-      errors: num(r.errors),
-      cached: num(r.cached),
-    })),
-    outcomes: (outcomes?.results ?? []).map((r): UsageOutcomeCount => ({
-      tokenId: String(r.token_id),
-      endpoint: r.endpoint as UsageEndpoint,
-      outcome: r.outcome as UsageOutcome,
-      calls: num(r.calls),
-    })),
+    }));
+
+  const byHour = (a: UsageBucket, b: UsageBucket) =>
+    a.hour.localeCompare(b.hour) ||
+    a.tokenId.localeCompare(b.tokenId) ||
+    a.endpoint.localeCompare(b.endpoint);
+  return {
+    from: new Date(q.from).toISOString(),
+    to: new Date(q.to).toISOString(),
+    tokens,
+    buckets: [...buckets.values()].sort(byHour),
+    outcomes: [...outcomes.values()].sort(
+      (a, b) => b.calls - a.calls || a.outcome.localeCompare(b.outcome),
+    ),
   };
 }
