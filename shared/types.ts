@@ -34,16 +34,26 @@ export interface CheckResult {
 export type ApiErrorCode =
   | "INVALID_EMAIL"
   | "UNAUTHORIZED"
+  | "FORBIDDEN"
   | "RATE_LIMITED"
   | "NOT_FOUND"
   | "UPSTREAM_SECRET"
   | "UPSTREAM_ERROR"
   | "UPSTREAM_TIMEOUT"
   | "UNSUPPORTED_ADDRESS"
-  | "INTERNAL";
+  | "INTERNAL"
+  | "LOGIN_DISABLED";
 
 export interface ApiErrorBody {
   error: { code: ApiErrorCode; message: string };
+}
+
+/** GET /api/auth/session */
+export interface AuthSession {
+  authenticated: boolean;
+  username: string | null;
+  /** False when the admin secrets aren't set, so nobody can sign in. */
+  loginEnabled: boolean;
 }
 
 export interface HealthResponse {

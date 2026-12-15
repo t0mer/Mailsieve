@@ -16,6 +16,7 @@
     "CACHE_TTL_SECONDS": "86400",
     "ALLOWED_ORIGINS": "",
     "LOG_LEVEL": "info",
+    "SESSION_TTL_SECONDS": "604800",
   },
   // Per-IP limit for /api/check. `period` must be 10 or 60 (seconds).
   "ratelimits": [
@@ -24,6 +25,14 @@
       "namespace_id": "1001",
       "simple": { "limit": 30, "period": 60 },
     },
+    // Per-IP limit for /api/auth/login (password guessing).
+    {
+      "name": "LOGIN_LIMITER",
+      "namespace_id": "1002",
+      "simple": { "limit": 5, "period": 60 },
+    },
   ],
-  // API_TOKEN is a secret: `wrangler secret put API_TOKEN` (or .dev.vars locally).
+  // Secrets (`wrangler secret put <NAME>`, or .dev.vars locally):
+  //   ADMIN_USERNAME, ADMIN_PASSWORD, SESSION_SECRET  enable the admin login
+  //   API_TOKEN                                       lets API callers save checks to history
 }

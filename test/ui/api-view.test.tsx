@@ -31,6 +31,8 @@ describe("API view", () => {
     expect(screen.getAllByText("GET").length).toBe(3);
     expect(screen.getAllByText("POST").length).toBe(1);
     expect(screen.getAllByText("Bearer token if configured")).toHaveLength(2);
+    // Browser-only sign-in endpoints are not listed.
+    expect(screen.queryByText("/api/auth/login", { selector: "code" })).not.toBeInTheDocument();
   });
 
   it("builds curl snippets for the current origin", async () => {

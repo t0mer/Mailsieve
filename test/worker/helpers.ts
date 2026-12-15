@@ -48,7 +48,7 @@ export async function call(path: string, overrides: Partial<Env> = {}, init?: Re
   const ctx = createExecutionContext();
   const res = await app.fetch(
     new Request(`https://mailsieve.test${path}`, init),
-    { ...env, RATE_LIMITER: allowLimiter, ...overrides },
+    { ...env, RATE_LIMITER: allowLimiter, LOGIN_LIMITER: allowLimiter, ...overrides },
     ctx,
   );
   await waitOnExecutionContext(ctx);

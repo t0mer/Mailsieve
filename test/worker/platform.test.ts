@@ -121,21 +121,35 @@ describe("auth", () => {
     expect((await call(`/api/check?email=${email}`, { API_TOKEN: undefined })).status).toBe(200);
   });
 
-  it.each([
-    undefined,
-    "Bearer wrong",
-    "Basic dGVzdA==",
-    `Bearer ${token}x`,
-    "Bearer test-token-124",
-  ])("401 with Authorization %s", async (authorization) => {
+  it("anonymous calls stay open when API_TOKEN is set", async () => {
+    const email = uniqueEmail();
+    mockUpstream({ check: () => asUpstream(email, deliverable) });
+    expect((await call(`/api/check?email=${email}`, { API_TOKEN: token })).status).toBe(200);
+  });
+
+  it("401 for any bearer token when API_TOKEN is unset", async () => {
     const { calls } = mockUpstream({ check: () => json(deliverable) });
-    const headers: Record<string, string> = authorization ? { Authorization: authorization } : {};
-    const res = await call("/api/check?email=a@b.co", { API_TOKEN: token }, { headers });
+    const res = await call(
+      "/api/check?email=a@b.co",
+      { API_TOKEN: undefined },
+      { headers: { Authorization: "Bearer anything" } },
+    );
     expect(res.status).toBe(401);
-    expect((await res.json<ApiErrorBody>()).error.code).toBe("UNAUTHORIZED");
-    expect(res.headers.get("WWW-Authenticate")).toMatch(/^Bearer/);
     expect(calls.check).toHaveLength(0);
   });
+
+  it.each(["Bearer wrong", "Basic dGVzdA==", `Bearer ${token}x`, "Bearer test-token-124"])(
+    "401 with Authorization %s",
+    async (authorization) => {
+      const { calls } = mockUpstream({ check: () => json(deliverable) });
+      const headers = { Authorization: authorization };
+      const res = await call("/api/check?email=a@b.co", { API_TOKEN: token }, { headers });
+      expect(res.status).toBe(401);
+      expect((await res.json<ApiErrorBody>()).error.code).toBe("UNAUTHORIZED");
+      expect(res.headers.get("WWW-Authenticate")).toMatch(/^Bearer/);
+      expect(calls.check).toHaveLength(0);
+    },
+  );
 
   it("200 with the right bearer token", async () => {
     const email = uniqueEmail();
@@ -185,7 +199,11 @@ describe("rate limiting", () => {
   });
 
   it("is applied before auth so token guessing is throttled", async () => {
-    const res = await call("/api/check?email=a@b.co", { RATE_LIMITER: deny, API_TOKEN: "t" });
+    const res = await call(
+      "/api/check?email=a@b.co",
+      { RATE_LIMITER: deny, API_TOKEN: "t" },
+      { headers: { Authorization: "Bearer wrong" } },
+    );
     expect(res.status).toBe(429);
   });
 });
@@ -285,7 +303,14 @@ describe("/api/openapi.json", () => {
     }>();
     expect(doc.openapi).toBe("3.1.0");
     expect(Object.keys(doc.paths).sort()).toEqual(
-      ["/api/check", "/api/health", "/api/openapi.json"].sort(),
+      [
+        "/api/check",
+        "/api/health",
+        "/api/openapi.json",
+        "/api/auth/session",
+        "/api/auth/login",
+        "/api/auth/logout",
+      ].sort(),
     );
   });
 });

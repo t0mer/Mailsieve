@@ -1,12 +1,13 @@
 import { Hono } from "hono";
 import type { CheckResult } from "@shared/types";
 import type { AppContext, AppEnv } from "../app";
-import { requireBearer } from "../lib/auth";
+import { identifyCaller } from "../lib/auth";
 import { readCachedResult, writeCachedResult } from "../lib/cache";
 import { cacheTtl, secretTtl } from "../lib/config";
 import { ApiError } from "../lib/errors";
 import { maskEmail } from "../lib/log";
 import { enforceRateLimit } from "../lib/ratelimit";
+import { readJsonObject } from "../lib/request";
 import { assertSupported, toCheckResult } from "../lib/result";
 import { parseEmail, parseFresh, stripSubaddress } from "../lib/validate";
 import { mailboxlayer } from "../upstream/mailboxlayer";
@@ -46,14 +47,8 @@ export async function runCheck(
 }
 
 async function readJsonBody(c: AppContext): Promise<Record<string, unknown>> {
-  try {
-    const body: unknown = await c.req.json();
-    if (typeof body === "object" && body !== null && !Array.isArray(body)) {
-      return body as Record<string, unknown>;
-    }
-  } catch {
-    // fall through
-  }
+  const body = await readJsonObject(c);
+  if (body) return body;
   throw new ApiError("INVALID_EMAIL", 'Request body must be JSON like { "email": "…" }');
 }
 
@@ -62,7 +57,7 @@ export const checkRoutes = new Hono<AppEnv>()
   .use(async (c, next) => {
     if (c.req.method === "OPTIONS") return next();
     await enforceRateLimit(c.env.RATE_LIMITER, c.req.header("CF-Connecting-IP") ?? "unknown");
-    requireBearer(c.req.header("Authorization"), c.env.API_TOKEN);
+    c.set("caller", await identifyCaller(c));
     await next();
   })
   // Reached only when CORS is off (the CORS middleware answers preflights).

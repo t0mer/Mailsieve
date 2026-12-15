@@ -49,7 +49,7 @@ const checkResponses = {
       message: "That doesn't look like a valid email address",
     },
   ),
-  "401": errorResponse("API_TOKEN is set and the bearer token is missing or wrong", {
+  "401": errorResponse("An Authorization header was sent but the bearer token is wrong", {
     code: "UNAUTHORIZED",
     message: "A valid bearer token is required",
   }),
@@ -91,14 +91,14 @@ export const openApiDocument = {
     license: { name: "Apache-2.0", identifier: "Apache-2.0" },
   },
   servers: [{ url: "/" }],
-  tags: [{ name: "check" }, { name: "meta" }],
+  tags: [{ name: "check" }, { name: "auth" }, { name: "meta" }],
   paths: {
     "/api/check": {
       get: {
         tags: ["check"],
         operationId: "checkEmailGet",
         summary: "Check one address",
-        security: [{}, { bearerAuth: [] }],
+        security: [{}, { bearerAuth: [] }, { cookieAuth: [] }],
         parameters: [
           {
             name: "email",
@@ -122,7 +122,7 @@ export const openApiDocument = {
         tags: ["check"],
         operationId: "checkEmailPost",
         summary: "Check one address (JSON body)",
-        security: [{}, { bearerAuth: [] }],
+        security: [{}, { bearerAuth: [] }, { cookieAuth: [] }],
         requestBody: {
           required: true,
           content: {
@@ -140,6 +140,80 @@ export const openApiDocument = {
           },
         },
         responses: checkResponses,
+      },
+    },
+    "/api/auth/session": {
+      get: {
+        tags: ["auth"],
+        operationId: "authSession",
+        summary: "Whether this browser is signed in, and whether login is configured",
+        security: [{}, { cookieAuth: [] }],
+        responses: {
+          "200": {
+            description: "Session state",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/AuthSession" },
+                example: { authenticated: true, username: "admin", loginEnabled: true },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/auth/login": {
+      post: {
+        tags: ["auth"],
+        operationId: "authLogin",
+        summary:
+          "Sign in as the admin; sets the session cookie. Browser-only: the Origin header must be this site. Limited to 5 attempts per minute per IP.",
+        security: [],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["username", "password"],
+                properties: { username: { type: "string" }, password: { type: "string" } },
+              },
+            },
+          },
+        },
+        responses: {
+          "204": { description: "Signed in; Set-Cookie carries the session" },
+          "401": errorResponse("Wrong username or password", {
+            code: "UNAUTHORIZED",
+            message: "Wrong username or password",
+          }),
+          "403": errorResponse("Cross-site request", {
+            code: "FORBIDDEN",
+            message: "Cross-site request refused",
+          }),
+          "429": errorResponse("Too many attempts", {
+            code: "RATE_LIMITED",
+            message: "Too many requests — try again in 60 seconds",
+          }),
+          "503": errorResponse("ADMIN_USERNAME, ADMIN_PASSWORD or SESSION_SECRET is unset", {
+            code: "LOGIN_DISABLED",
+            message: "Login isn't configured on this server",
+          }),
+        },
+      },
+    },
+    "/api/auth/logout": {
+      post: {
+        tags: ["auth"],
+        operationId: "authLogout",
+        summary: "Sign out; clears the session cookie",
+        security: [],
+        responses: {
+          "204": { description: "Signed out" },
+          "403": errorResponse("Cross-site request", {
+            code: "FORBIDDEN",
+            message: "Cross-site request refused",
+          }),
+        },
       },
     },
     "/api/health": {
@@ -179,7 +253,14 @@ export const openApiDocument = {
       bearerAuth: {
         type: "http",
         scheme: "bearer",
-        description: "Required on /api/check only when the API_TOKEN secret is set",
+        description:
+          "The API_TOKEN secret. Optional on /api/check (authenticated checks are saved to history); a wrong token is always a 401.",
+      },
+      cookieAuth: {
+        type: "apiKey",
+        in: "cookie",
+        name: "__Host-mailsieve_session",
+        description: "Set by POST /api/auth/login (browser only)",
       },
     },
     schemas: {
@@ -245,6 +326,15 @@ export const openApiDocument = {
           },
         },
       },
+      AuthSession: {
+        type: "object",
+        required: ["authenticated", "username", "loginEnabled"],
+        properties: {
+          authenticated: { type: "boolean" },
+          username: { type: ["string", "null"] },
+          loginEnabled: { type: "boolean" },
+        },
+      },
       Health: {
         type: "object",
         required: ["status", "version", "upstream"],
@@ -267,6 +357,7 @@ export const openApiDocument = {
                 enum: [
                   "INVALID_EMAIL",
                   "UNAUTHORIZED",
+                  "FORBIDDEN",
                   "RATE_LIMITED",
                   "NOT_FOUND",
                   "UPSTREAM_SECRET",
@@ -274,6 +365,7 @@ export const openApiDocument = {
                   "UPSTREAM_TIMEOUT",
                   "UNSUPPORTED_ADDRESS",
                   "INTERNAL",
+                  "LOGIN_DISABLED",
                 ],
               },
               message: { type: "string" },

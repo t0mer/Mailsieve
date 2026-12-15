@@ -7,6 +7,7 @@ import { ApiError, UpstreamError } from "./lib/errors";
 import { API_SECURITY_HEADERS } from "./lib/headers";
 import { createLogger } from "./lib/log";
 import { openApiDocument } from "./openapi";
+import { authRoutes } from "./routes/auth";
 import { checkRoutes } from "./routes/check";
 import { healthRoutes } from "./routes/health";
 
@@ -35,6 +36,7 @@ app.use("/api/*", async (c, next) => {
 
 app.route("/api/health", healthRoutes);
 app.route("/api/check", checkRoutes);
+app.route("/api/auth", authRoutes);
 app.get("/api/openapi.json", (c) => c.json(openApiDocument));
 
 app.all("/api/*", () => {
