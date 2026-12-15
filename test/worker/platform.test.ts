@@ -357,6 +357,7 @@ describe("/api/openapi.json", () => {
         "/api/auth/logout",
         "/api/history",
         "/api/history/{id}",
+        "/api/usage",
       ].sort(),
     );
   });

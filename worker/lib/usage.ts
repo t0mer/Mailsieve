@@ -1,5 +1,13 @@
 import type { MiddlewareHandler } from "hono";
-import type { UsageEndpoint, UsageOutcome, Verdict } from "@shared/types";
+import type {
+  UsageBucket,
+  UsageEndpoint,
+  UsageOutcome,
+  UsageOutcomeCount,
+  UsageReport,
+  UsageToken,
+  Verdict,
+} from "@shared/types";
 import type { AppEnv } from "../app";
 import { ensureSchema } from "./db";
 import { ApiError, UpstreamError } from "./errors";
@@ -94,5 +102,79 @@ export function trackUsage(endpoint: UsageEndpoint): MiddlewareHandler<AppEnv> {
     c.executionCtx.waitUntil(
       work().catch((err: unknown) => log.warn("usage write failed", { error: String(err) })),
     );
+  };
+}
+
+export interface UsageQuery {
+  from: number;
+  to: number;
+  /** Only these tokens' calls; null means all. */
+  tokenIds: string[] | null;
+}
+
+const HOUR_MS = 3600 * 1000;
+
+/** Hourly UTC totals for [from, to), plus every token the dashboard can filter by. */
+export async function queryUsage(db: D1Database, q: UsageQuery): Promise<UsageReport> {
+  await ensureSchema(db);
+  const ids = q.tokenIds;
+  const tokenFilter = ids ? ` AND token_id IN (${ids.map(() => "?").join(", ")})` : "";
+  const args = [q.from, q.to, ...(ids ?? [])];
+
+  const [buckets, outcomes, tokens] = await db.batch<Record<string, unknown>>([
+    db
+      .prepare(
+        `SELECT (ts / ${HOUR_MS}) * ${HOUR_MS} AS hour, token_id, endpoint, COUNT(*) AS calls,
+                SUM(outcome = 'ok') AS ok, SUM(outcome != 'ok') AS errors,
+                SUM(COALESCE(cached, 0)) AS cached
+           FROM api_usage WHERE ts >= ? AND ts < ?${tokenFilter}
+          GROUP BY hour, token_id, endpoint ORDER BY hour, token_id, endpoint`,
+      )
+      .bind(...args),
+    db
+      .prepare(
+        `SELECT token_id, endpoint, outcome, COUNT(*) AS calls
+           FROM api_usage WHERE ts >= ? AND ts < ?${tokenFilter}
+          GROUP BY token_id, endpoint, outcome ORDER BY calls DESC, outcome`,
+      )
+      .bind(...args),
+    db
+      .prepare(
+        `SELECT id, name, prefix, created_at, last_used_at, revoked_at FROM api_tokens
+          WHERE revoked_at IS NULL
+             OR id IN (SELECT DISTINCT token_id FROM api_usage WHERE ts >= ? AND ts < ?)
+          ORDER BY created_at, rowid`,
+      )
+      .bind(q.from, q.to),
+  ]);
+
+  const num = (v: unknown) => Number(v ?? 0);
+  const iso = (v: unknown) => new Date(num(v)).toISOString();
+  return {
+    from: new Date(q.from).toISOString(),
+    to: new Date(q.to).toISOString(),
+    tokens: (tokens?.results ?? []).map((r): UsageToken => ({
+      id: String(r.id),
+      name: String(r.name),
+      prefix: String(r.prefix),
+      revoked: r.revoked_at !== null,
+      createdAt: iso(r.created_at),
+      lastUsedAt: r.last_used_at === null ? null : iso(r.last_used_at),
+    })),
+    buckets: (buckets?.results ?? []).map((r): UsageBucket => ({
+      hour: iso(r.hour),
+      tokenId: String(r.token_id),
+      endpoint: r.endpoint as UsageEndpoint,
+      calls: num(r.calls),
+      ok: num(r.ok),
+      errors: num(r.errors),
+      cached: num(r.cached),
+    })),
+    outcomes: (outcomes?.results ?? []).map((r): UsageOutcomeCount => ({
+      tokenId: String(r.token_id),
+      endpoint: r.endpoint as UsageEndpoint,
+      outcome: r.outcome as UsageOutcome,
+      calls: num(r.calls),
+    })),
   };
 }

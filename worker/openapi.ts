@@ -98,6 +98,11 @@ const tokensUnauthorized = errorResponse("Not signed in (an API token can't mana
   message: "Sign in to manage API tokens",
 });
 
+const usageUnauthorized = errorResponse("Not signed in (an API token can't read usage)", {
+  code: "UNAUTHORIZED",
+  message: "Sign in to see API usage",
+});
+
 const exampleToken = {
   id: "0b7a6f3e-51c2-4f0e-8d2a-6c1e9b3f4a10",
   name: "CRM sync",
@@ -122,6 +127,7 @@ export const openApiDocument = {
     { name: "history" },
     { name: "auth" },
     { name: "tokens" },
+    { name: "usage" },
     { name: "meta" },
   ],
   paths: {
@@ -351,6 +357,52 @@ export const openApiDocument = {
         },
       },
     },
+    "/api/usage": {
+      get: {
+        tags: ["usage"],
+        operationId: "usageReport",
+        summary:
+          "API-token usage in a time range: hourly UTC buckets and outcome counts per token. Only calls made with a valid token are recorded; rows are kept for 90 days.",
+        security: [{ cookieAuth: [] }],
+        parameters: [
+          {
+            name: "from",
+            in: "query",
+            required: true,
+            schema: { type: "string", format: "date-time" },
+            description: "Start of the range (inclusive)",
+          },
+          {
+            name: "to",
+            in: "query",
+            required: true,
+            schema: { type: "string", format: "date-time" },
+            description: "End of the range (exclusive); at most 90 days after `from`",
+          },
+          {
+            name: "tokens",
+            in: "query",
+            required: false,
+            schema: { type: "string" },
+            description: "Comma-separated token ids (at most 50). Omit for all tokens.",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Usage report",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/UsageReport" } },
+            },
+          },
+          "400": errorResponse("Bad range or token list", {
+            code: "INVALID_REQUEST",
+            message: "The range can be at most 90 days",
+          }),
+          "401": usageUnauthorized,
+          "429": historyRateLimited,
+        },
+      },
+    },
     "/api/auth/session": {
       get: {
         tags: ["auth"],
@@ -561,6 +613,59 @@ export const openApiDocument = {
           prefix: { type: "string", description: "First characters of the token" },
           createdAt: { type: "string", format: "date-time" },
           lastUsedAt: { type: ["string", "null"], format: "date-time" },
+        },
+      },
+      UsageReport: {
+        type: "object",
+        required: ["from", "to", "tokens", "buckets", "outcomes"],
+        properties: {
+          from: { type: "string", format: "date-time" },
+          to: { type: "string", format: "date-time" },
+          tokens: {
+            type: "array",
+            description: "Active tokens plus revoked tokens with usage in the range",
+            items: {
+              type: "object",
+              required: ["id", "name", "prefix", "revoked", "createdAt", "lastUsedAt"],
+              properties: {
+                id: { type: "string", format: "uuid" },
+                name: { type: "string" },
+                prefix: { type: "string" },
+                revoked: { type: "boolean" },
+                createdAt: { type: "string", format: "date-time" },
+                lastUsedAt: { type: ["string", "null"], format: "date-time" },
+              },
+            },
+          },
+          buckets: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["hour", "tokenId", "endpoint", "calls", "ok", "errors", "cached"],
+              properties: {
+                hour: { type: "string", format: "date-time", description: "Start of the UTC hour" },
+                tokenId: { type: "string", format: "uuid" },
+                endpoint: { type: "string", enum: ["check", "history"] },
+                calls: { type: "integer" },
+                ok: { type: "integer" },
+                errors: { type: "integer" },
+                cached: { type: "integer" },
+              },
+            },
+          },
+          outcomes: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["tokenId", "endpoint", "outcome", "calls"],
+              properties: {
+                tokenId: { type: "string", format: "uuid" },
+                endpoint: { type: "string", enum: ["check", "history"] },
+                outcome: { type: "string", description: '"ok" or an error code' },
+                calls: { type: "integer" },
+              },
+            },
+          },
         },
       },
       AuthSession: {
