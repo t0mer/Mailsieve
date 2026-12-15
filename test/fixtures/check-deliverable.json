@@ -1,0 +1,21 @@
+{
+  "email": "postmaster@gmail.com",
+  "did_you_mean": "",
+  "user": "postmaster",
+  "domain": "gmail.com",
+  "format_valid": true,
+  "mx_found": true,
+  "smtp_check": true,
+  "catch_all": false,
+  "role": true,
+  "disposable": false,
+  "free": true,
+  "score": 0.48,
+  "status": "deliverable",
+  "sub_status": "role_account",
+  "reason": "The mailbox exists but is a role address shared by a team.",
+  "confidence": 0.9,
+  "mx_provider": "google",
+  "normalized_email": "postmaster@gmail.com",
+  "billable": true
+}

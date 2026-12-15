@@ -1,0 +1,21 @@
+{
+  "email": "someone@zq8x7k2m4v9-nomx-test.com",
+  "did_you_mean": "",
+  "user": "someone",
+  "domain": "zq8x7k2m4v9-nomx-test.com",
+  "format_valid": true,
+  "mx_found": false,
+  "smtp_check": false,
+  "catch_all": true,
+  "role": false,
+  "disposable": false,
+  "free": false,
+  "score": 0.64,
+  "status": "undeliverable",
+  "sub_status": "domain_not_found",
+  "reason": "The domain does not exist.",
+  "confidence": 0.99,
+  "mx_provider": null,
+  "normalized_email": "someone@zq8x7k2m4v9-nomx-test.com",
+  "billable": true
+}

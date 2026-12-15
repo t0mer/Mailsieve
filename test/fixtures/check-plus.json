@@ -1,0 +1,21 @@
+{
+  "email": "tag@gmail.com",
+  "did_you_mean": "",
+  "user": "tag",
+  "domain": "gmail.com",
+  "format_valid": false,
+  "mx_found": true,
+  "smtp_check": false,
+  "catch_all": true,
+  "role": false,
+  "disposable": false,
+  "free": true,
+  "score": 0.0,
+  "status": "undeliverable",
+  "sub_status": "invalid_syntax",
+  "reason": "The address is not valid email syntax.",
+  "confidence": 1.0,
+  "mx_provider": "google",
+  "normalized_email": "tag@gmail.com",
+  "billable": true
+}

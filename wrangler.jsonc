@@ -12,7 +12,7 @@
   },
   "observability": { "enabled": true },
   "vars": {
-    "SECRET_TTL_SECONDS": "300",
+    "SECRET_TTL_SECONDS": "30",
     "CACHE_TTL_SECONDS": "86400",
     "ALLOWED_ORIGINS": "",
     "LOG_LEVEL": "info",
