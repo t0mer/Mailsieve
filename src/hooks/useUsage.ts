@@ -48,8 +48,10 @@ export function useUsage(range: TimeRange | null, tokens: string[] | null) {
     setAttempt((n) => n + 1);
   }, []);
 
-  // Until the answer to the current request arrives, show loading (never a stale report).
-  const state: UsageState =
-    settled && settled.request === request ? settled : { status: "loading" };
-  return { state, reload };
+  // Until the answer to the current request arrives the state is loading; the
+  // previous report stays available so the page can hold its frame meanwhile.
+  const current = settled?.request === request;
+  const state: UsageState = settled && current ? settled : { status: "loading" };
+  const previous = !current && settled?.status === "ready" ? settled.report : null;
+  return { state, previous, reload };
 }

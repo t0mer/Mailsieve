@@ -218,3 +218,6 @@ export function tokenColors(tokens: UsageToken[]): Record<string, string> {
     tokens.map((t, i) => [t.id, i < MAX_SERIES ? `var(--series-${i + 1})` : "var(--series-other)"]),
   );
 }
+
+/** A token's display name; revoked tokens say so. */
+export const tokenLabel = (t: UsageToken) => (t.revoked ? `${t.name} (revoked)` : t.name);
