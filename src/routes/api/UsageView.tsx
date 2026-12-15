@@ -124,7 +124,7 @@ export default function UsageView() {
               colors={colors}
               granularity={range ? granularity(range.from, range.to) : "day"}
             />
-            <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+            <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
               <UsageByToken usage={ranking} colors={colors} />
               <UsageOutcomes outcomes={outcomeTotals(data, filters)} />
             </div>

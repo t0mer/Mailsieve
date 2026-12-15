@@ -22,7 +22,7 @@ function TokenName({ usage, color }: { usage: TokenUsage; color: string }) {
         style={{ background: color }}
       />
       <span className="min-w-0">
-        <span className="block truncate font-medium">{token.name}</span>
+        <span className="block font-medium break-words">{token.name}</span>
         <span className="block font-mono text-xs text-muted-foreground">{token.prefix}…</span>
       </span>
       {token.revoked && <Badge variant="secondary">Revoked</Badge>}
@@ -66,14 +66,14 @@ export function UsageByToken({
           <TableBody>
             {usage.map((u) => (
               <TableRow key={u.token.id}>
-                <TableCell className="max-w-72">
+                <TableCell className="whitespace-normal">
                   <TokenName usage={u} color={color(u)} />
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{formatCount(u.calls)}</TableCell>
                 <TableCell className="text-right tabular-nums">{okRate(u)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatCount(u.errors)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatPercent(u.share)}</TableCell>
-                <TableCell className="whitespace-nowrap">{lastUsed(u)}</TableCell>
+                <TableCell className="whitespace-normal">{lastUsed(u)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
