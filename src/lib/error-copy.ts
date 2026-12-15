@@ -51,8 +51,7 @@ export function friendlyError(error: unknown): FriendlyError {
         ...base,
         retryable: false,
         title: "Address not supported",
-        message:
-          "The verification service can't check this address format (for example, plus-addressing like name+tag@example.com).",
+        message: "The verification service can't check this address format.",
       };
     case "UPSTREAM_TIMEOUT":
       return {

@@ -2,6 +2,7 @@ import type { CheckResult } from "@shared/types";
 
 const CSV_COLUMNS = [
   ["email", (r: CheckResult) => r.email],
+  ["checked_as", (r: CheckResult) => r.checkedAs],
   ["verdict", (r: CheckResult) => r.verdict],
   ["reason", (r: CheckResult) => r.reason],
   ["score", (r: CheckResult) => r.score],

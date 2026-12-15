@@ -111,6 +111,13 @@ export function ResultCard({ result, onCheck, showRecheck = false, className }: 
         </div>
         <p className="text-base font-medium">{result.reason}</p>
         <p className="font-mono text-sm break-all text-muted-foreground">{result.email}</p>
+        {result.checkedAs && (
+          <p className="text-sm text-muted-foreground">
+            Checked as <span className="font-mono break-all">{result.checkedAs}</span>. The +tag was
+            removed because the verification service can&apos;t check sub-addresses. Most providers
+            deliver tagged mail to this mailbox, but not all of them.
+          </p>
+        )}
         {result.didYouMean && (
           <p className="text-sm">
             Did you mean{" "}

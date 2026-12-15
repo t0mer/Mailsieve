@@ -16,6 +16,7 @@ function isEntry(value: unknown): value is HistoryEntry {
   return (
     typeof entry.id === "string" &&
     typeof entry.email === "string" &&
+    (entry.checkedAs === undefined || typeof entry.checkedAs === "string") &&
     typeof entry.verdict === "string" &&
     VERDICTS.has(entry.verdict) &&
     typeof entry.checkedAt === "string" &&

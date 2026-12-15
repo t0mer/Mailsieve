@@ -64,6 +64,7 @@ export default function History() {
         (verdict === "all" || entry.verdict === verdict) &&
         (needle === "" ||
           entry.email.toLowerCase().includes(needle) ||
+          entry.checkedAs?.toLowerCase().includes(needle) === true ||
           entry.reason.toLowerCase().includes(needle)),
     );
     return matches.sort((a, b) =>
