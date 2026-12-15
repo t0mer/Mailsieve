@@ -11,6 +11,7 @@ import {
   extractSecret,
   fetchSecret,
   getSecret,
+  IN_FLIGHT_MAX_MS,
   md5Hex,
   resetSecretCache,
   USER_AGENT,
@@ -89,6 +90,25 @@ describe("secret cache", () => {
     expect(calls.homepage).toBe(2);
   });
 
+  it("abandons an in-flight fetch that never settles", async () => {
+    let first = true;
+    const { calls } = mockUpstream({
+      homepage: () => {
+        if (first) {
+          first = false;
+          return new Promise<Response>(() => {}); // e.g. owning request was cancelled
+        }
+        return new Response(homepage);
+      },
+      check: () => json({}),
+    });
+    let t = 1_000_000;
+    void getSecret(30, () => t);
+    t += IN_FLIGHT_MAX_MS + 1;
+    await expect(getSecret(30, () => t)).resolves.toBe(FIXTURE_SECRET);
+    expect(calls.homepage).toBe(2);
+  });
+
   it("does not cache a failed fetch", async () => {
     let fail = true;
     const { calls } = mockUpstream({
@@ -147,6 +167,60 @@ describe("checkEmail", () => {
     const { calls } = mockUpstream({ check: () => json(invalidFormat) });
     await expect(checkEmail("a@b.co", opts)).rejects.toMatchObject({ kind: "INVALID_FORMAT" });
     expect(calls.check).toHaveLength(1);
+  });
+
+  it("passes a timeout AbortSignal to fetch", async () => {
+    const { spy } = mockUpstream({ check: () => json(deliverable) });
+    await checkEmail("postmaster@gmail.com", opts);
+    for (const [, init] of spy.mock.calls) expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it.each([
+    ["TIMEOUT", new DOMException("timed out", "TimeoutError")],
+    ["UPSTREAM_ERROR", new TypeError("connection reset")],
+  ])("maps a body-stream failure after headers to %s", async (kind, error) => {
+    mockUpstream({
+      check: () =>
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              controller.error(error);
+            },
+          }),
+        ),
+    });
+    await expect(checkEmail("a@b.co", opts)).rejects.toMatchObject({ kind });
+  });
+
+  it("a homepage body failure is an UpstreamError, not a crash", async () => {
+    mockUpstream({
+      homepage: () =>
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              controller.error(new TypeError("reset"));
+            },
+          }),
+        ),
+      check: () => json({}),
+    });
+    await expect(fetchSecret()).rejects.toBeInstanceOf(UpstreamError);
+  });
+
+  it("concurrent requests failing on the same secret trigger one refetch", async () => {
+    let round = 0;
+    const { calls } = mockUpstream({
+      homepage: () => {
+        round++;
+        return new Response(homepage);
+      },
+      check: () => (round === 1 ? unauthorized() : json(deliverable)),
+    });
+    const results = await Promise.all(
+      [1, 2, 3].map(() => checkEmail("postmaster@gmail.com", opts)),
+    );
+    expect(results).toEqual([deliverable, deliverable, deliverable]);
+    expect(calls.homepage).toBe(2);
   });
 
   it("maps a fetch timeout to TIMEOUT", async () => {

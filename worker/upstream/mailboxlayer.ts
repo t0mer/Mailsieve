@@ -30,12 +30,24 @@ function isTimeout(err: unknown): boolean {
   return err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
 }
 
-async function upstreamFetch(url: string): Promise<Response> {
+interface UpstreamResponse {
+  status: number;
+  ok: boolean;
+  body: string;
+}
+
+/**
+ * GETs `url` and reads the whole body inside one guarded section: the timeout
+ * signal also aborts a stalled body, and a mid-body reset must map to an
+ * UpstreamError rather than surfacing as INTERNAL.
+ */
+async function upstreamFetch(url: string): Promise<UpstreamResponse> {
   try {
-    return await fetch(url, {
+    const res = await fetch(url, {
       headers: { "User-Agent": USER_AGENT, Referer: HOMEPAGE_URL },
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
+    return { status: res.status, ok: res.ok, body: await res.text() };
   } catch (err) {
     if (isTimeout(err)) throw new UpstreamError("TIMEOUT", "Upstream timed out");
     throw new UpstreamError("UPSTREAM_ERROR", "Upstream unreachable");
@@ -63,7 +75,7 @@ export async function fetchSecret(): Promise<string> {
   if (!res.ok) {
     throw new UpstreamError("SECRET_NOT_FOUND", `Homepage returned HTTP ${res.status}`);
   }
-  const secret = await extractSecret(res);
+  const secret = await extractSecret(new Response(res.body));
   if (!secret) throw new UpstreamError("SECRET_NOT_FOUND", "scl_request_secret input not found");
   return secret;
 }
@@ -72,17 +84,32 @@ export async function fetchSecret(): Promise<string> {
 
 interface SecretState {
   promise: Promise<string>;
+  startedAt: number;
   /** Set once resolved; TTL counts from resolution. */
   fetchedAt: number | null;
 }
+
+/**
+ * A pending fetch older than this is abandoned. The shared promise belongs to
+ * the first caller's request; if that request is cancelled the promise may
+ * never settle, and without this cap every later caller would hang on it.
+ */
+export const IN_FLIGHT_MAX_MS = UPSTREAM_TIMEOUT_MS + 1_000;
 
 let secretState: SecretState | null = null;
 
 export function getSecret(ttlSeconds: number, now: () => number = Date.now): Promise<string> {
   const s = secretState;
-  if (s && (s.fetchedAt === null || now() - s.fetchedAt < ttlSeconds * 1000)) return s.promise;
+  const t = now();
+  if (s) {
+    const fresh =
+      s.fetchedAt === null
+        ? t - s.startedAt < IN_FLIGHT_MAX_MS
+        : t - s.fetchedAt < ttlSeconds * 1000;
+    if (fresh) return s.promise;
+  }
 
-  const state: SecretState = { promise: fetchSecret(), fetchedAt: null };
+  const state: SecretState = { promise: fetchSecret(), startedAt: t, fetchedAt: null };
   secretState = state;
   state.promise.then(
     () => {
@@ -150,8 +177,7 @@ export function classify(body: string): Attempt {
 async function attempt(email: string, secret: string, log: Logger): Promise<Attempt> {
   const started = Date.now();
   const res = await upstreamFetch(buildCheckUrl(email, secret));
-  const body = await res.text();
-  const result = classify(body);
+  const result = classify(res.body);
   log.info("upstream check", {
     email: maskEmail(email),
     status: res.status,
@@ -183,14 +209,11 @@ export async function checkEmail(
 export const mailboxlayer: Provider = {
   name: "mailboxlayer",
   check: checkEmail,
+  /** Reachable means a fresh homepage fetch yields a secret (bypasses the secret cache). */
   async probe() {
     try {
-      const res = await fetch(HOMEPAGE_URL, {
-        method: "HEAD",
-        headers: { "User-Agent": USER_AGENT },
-        signal: AbortSignal.timeout(5_000),
-      });
-      return res.ok;
+      await fetchSecret();
+      return true;
     } catch {
       return false;
     }
