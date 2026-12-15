@@ -1,0 +1,191 @@
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { ApiErrorBody, ApiTokenInfo, CreatedApiToken } from "../../shared/types";
+import { createSession, SESSION_COOKIE } from "../../worker/lib/session";
+import {
+  createToken,
+  findToken,
+  hashToken,
+  listTokens,
+  revokeToken,
+  TOKEN_LIMIT,
+  touchToken,
+} from "../../worker/lib/tokens";
+import { call, denyLimiter } from "./helpers";
+
+const ADMIN = {
+  ADMIN_USERNAME: "admin",
+  ADMIN_PASSWORD: "pw-for-tests",
+  SESSION_SECRET: "secret-for-tests",
+};
+const ORIGIN = "https://mailsieve.test";
+const db = env.HISTORY_DB;
+
+let cookie = "";
+beforeEach(async () => {
+  for (const t of await listTokens(db)) await revokeToken(db, t.id);
+  const session = await createSession(
+    {
+      username: ADMIN.ADMIN_USERNAME,
+      password: ADMIN.ADMIN_PASSWORD,
+      secret: ADMIN.SESSION_SECRET,
+    },
+    60,
+  );
+  cookie = `${SESSION_COOKIE}=${session}`;
+});
+
+const create = (
+  name: unknown,
+  headers: Record<string, string> = { Cookie: cookie, Origin: ORIGIN },
+) =>
+  call("/api/tokens", ADMIN, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify({ name }),
+  });
+
+const list = async () =>
+  (
+    await (
+      await call("/api/tokens", ADMIN, { headers: { Cookie: cookie } })
+    ).json<{
+      tokens: ApiTokenInfo[];
+    }>()
+  ).tokens;
+
+describe("token storage", () => {
+  it("stores only a hash and finds the token by it", async () => {
+    const { token, entry } = await createToken(db, "CI");
+    expect(token).toMatch(/^ms_[A-Za-z0-9_-]{43}$/);
+    expect(entry.prefix).toBe(token.slice(0, 7));
+    const row = await db
+      .prepare("SELECT * FROM api_tokens WHERE id = ?")
+      .bind(entry.id)
+      .first<Record<string, unknown>>();
+    expect(JSON.stringify(row)).not.toContain(token);
+    expect(row?.token_hash).toBe(await hashToken(token));
+    expect(await findToken(db, token)).toBe(entry.id);
+    expect(await findToken(db, `${token}x`)).toBeNull();
+    expect(await findToken(db, "not-a-token")).toBeNull();
+  });
+
+  it("touches last-used at most once a minute", async () => {
+    const { entry } = await createToken(db, "CI");
+    await touchToken(db, entry.id, 1_000_000);
+    await touchToken(db, entry.id, 1_030_000);
+    expect((await listTokens(db))[0]?.lastUsedAt).toBe(new Date(1_000_000).toISOString());
+    await touchToken(db, entry.id, 1_061_000);
+    expect((await listTokens(db))[0]?.lastUsedAt).toBe(new Date(1_061_000).toISOString());
+  });
+
+  it(`caps the number of tokens at ${TOKEN_LIMIT}`, async () => {
+    for (let i = 0; i < TOKEN_LIMIT; i++) await createToken(db, `t${i}`);
+    await expect(createToken(db, "one too many")).rejects.toMatchObject({
+      code: "INVALID_REQUEST",
+    });
+  });
+});
+
+describe("/api/tokens", () => {
+  it("creates a token, returns it once, and lists it without the secret", async () => {
+    const res = await create("  CRM sync  ");
+    expect(res.status).toBe(201);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    const created = await res.json<CreatedApiToken>();
+    expect(created.entry).toMatchObject({ name: "CRM sync", lastUsedAt: null });
+
+    const listRes = await call("/api/tokens", ADMIN, { headers: { Cookie: cookie } });
+    const text = await listRes.text();
+    expect(text).not.toContain(created.token);
+    expect(text).not.toContain("hash");
+    expect(JSON.parse(text)).toEqual({ tokens: [created.entry] });
+  });
+
+  it.each([[""], ["   "], ["x".repeat(65)], [42], [null]])("400 for name %j", async (name) => {
+    const res = await create(name);
+    expect(res.status).toBe(400);
+    expect((await res.json<ApiErrorBody>()).error.code).toBe("INVALID_REQUEST");
+  });
+
+  it("revokes a token so it no longer works", async () => {
+    const { token, entry } = await createToken(db, "CI");
+    const res = await call(`/api/tokens/${entry.id}`, ADMIN, {
+      method: "DELETE",
+      headers: { Cookie: cookie, Origin: ORIGIN },
+    });
+    expect(res.status).toBe(204);
+    expect(await list()).toEqual([]);
+    expect(await findToken(db, token)).toBeNull();
+    const again = await call(`/api/tokens/${entry.id}`, ADMIN, {
+      method: "DELETE",
+      headers: { Cookie: cookie, Origin: ORIGIN },
+    });
+    expect(again.status).toBe(404);
+  });
+
+  it("401 when signed out", async () => {
+    expect((await call("/api/tokens", ADMIN)).status).toBe(401);
+    expect((await create("x", { Origin: ORIGIN })).status).toBe(401);
+  });
+
+  it("an API token can't list, create or revoke tokens", async () => {
+    const { token, entry } = await createToken(db, "CI");
+    const auth = { Authorization: `Bearer ${token}` };
+    expect((await call("/api/tokens", ADMIN, { headers: auth })).status).toBe(401);
+    expect((await create("x", { ...auth, Origin: ORIGIN })).status).toBe(401);
+    const del = await call(`/api/tokens/${entry.id}`, ADMIN, {
+      method: "DELETE",
+      headers: { ...auth, Origin: ORIGIN },
+    });
+    expect(del.status).toBe(401);
+    expect(await listTokens(db)).toHaveLength(1);
+  });
+
+  it.each([[{}], [{ Origin: "https://evil.example" }]])(
+    "403 for a cross-site change %j",
+    async (origin) => {
+      const { entry } = await createToken(db, "CI");
+      expect((await create("x", { Cookie: cookie, ...origin })).status).toBe(403);
+      const del = await call(`/api/tokens/${entry.id}`, ADMIN, {
+        method: "DELETE",
+        headers: { Cookie: cookie, ...origin },
+      });
+      expect(del.status).toBe(403);
+      expect(await listTokens(db)).toHaveLength(1);
+    },
+  );
+
+  it("is rate limited in its own bucket", async () => {
+    const keys: string[] = [];
+    const limiter: RateLimit = {
+      limit: async ({ key }) => {
+        keys.push(key);
+        return { success: true };
+      },
+    };
+    await call(
+      "/api/tokens",
+      { ...ADMIN, RATE_LIMITER: limiter },
+      {
+        headers: { Cookie: cookie, "CF-Connecting-IP": "203.0.113.7" },
+      },
+    );
+    expect(keys).toEqual(["tokens:203.0.113.7"]);
+    const res = await call(
+      "/api/tokens",
+      { ...ADMIN, RATE_LIMITER: denyLimiter },
+      {
+        headers: { Cookie: cookie },
+      },
+    );
+    expect(res.status).toBe(429);
+  });
+
+  it("is documented in the OpenAPI spec", async () => {
+    const spec = await (await call("/api/openapi.json")).json<{ paths: Record<string, unknown> }>();
+    expect(Object.keys(spec.paths)).toEqual(
+      expect.arrayContaining(["/api/tokens", "/api/tokens/{id}"]),
+    );
+  });
+});

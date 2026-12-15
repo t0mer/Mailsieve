@@ -11,6 +11,7 @@ import { authRoutes } from "./routes/auth";
 import { checkRoutes } from "./routes/check";
 import { healthRoutes } from "./routes/health";
 import { historyRoutes } from "./routes/history";
+import { tokenRoutes } from "./routes/tokens";
 
 const app = new Hono<AppEnv>();
 
@@ -38,6 +39,7 @@ app.use("/api/*", async (c, next) => {
 app.route("/api/health", healthRoutes);
 app.route("/api/check", checkRoutes);
 app.route("/api/auth", authRoutes);
+app.route("/api/tokens", tokenRoutes);
 app.route("/api/history", historyRoutes);
 app.get("/api/openapi.json", (c) => c.json(openApiDocument));
 

@@ -80,9 +80,9 @@ const checkResponses = {
   }),
 };
 
-const historyUnauthorized = errorResponse("Neither a valid bearer token nor a session", {
+const historyUnauthorized = errorResponse("Neither a valid API token nor a session", {
   code: "UNAUTHORIZED",
-  message: "Sign in or send a valid bearer token",
+  message: "Sign in or send a valid API token",
 });
 
 const historyRateLimited = checkResponses["429"];
@@ -92,6 +92,19 @@ const historyForbidden = errorResponse("Cross-site request with the session cook
   code: "FORBIDDEN",
   message: "Cross-site request refused",
 });
+
+const tokensUnauthorized = errorResponse("Not signed in (an API token can't manage tokens)", {
+  code: "UNAUTHORIZED",
+  message: "Sign in to manage API tokens",
+});
+
+const exampleToken = {
+  id: "0b7a6f3e-51c2-4f0e-8d2a-6c1e9b3f4a10",
+  name: "CRM sync",
+  prefix: "ms_Ab3x",
+  createdAt: "2026-12-15T09:30:00.000Z",
+  lastUsedAt: null,
+};
 
 /** OpenAPI 3.1 description of the Mailsieve API (served at /api/openapi.json). */
 export const openApiDocument = {
@@ -104,7 +117,13 @@ export const openApiDocument = {
     license: { name: "Apache-2.0", identifier: "Apache-2.0" },
   },
   servers: [{ url: "/" }],
-  tags: [{ name: "check" }, { name: "history" }, { name: "auth" }, { name: "meta" }],
+  tags: [
+    { name: "check" },
+    { name: "history" },
+    { name: "auth" },
+    { name: "tokens" },
+    { name: "meta" },
+  ],
   paths: {
     "/api/check": {
       get: {
@@ -160,7 +179,7 @@ export const openApiDocument = {
         tags: ["history"],
         operationId: "historyList",
         summary:
-          "Saved checks, newest first (up to 1,000). Checks are saved when made with the API token or while signed in.",
+          "Saved checks, newest first (up to 1,000). Checks are saved when made with an API token or while signed in.",
         security: [{ bearerAuth: [] }, { cookieAuth: [] }],
         responses: {
           "200": {
@@ -225,6 +244,104 @@ export const openApiDocument = {
           "404": errorResponse("No entry with that id", {
             code: "NOT_FOUND",
             message: "No such history entry",
+          }),
+          "429": historyRateLimited,
+        },
+      },
+    },
+    "/api/tokens": {
+      get: {
+        tags: ["tokens"],
+        operationId: "tokensList",
+        summary: "API tokens, newest first. The tokens themselves are never returned.",
+        security: [{ cookieAuth: [] }],
+        responses: {
+          "200": {
+            description: "Tokens",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["tokens"],
+                  properties: {
+                    tokens: { type: "array", items: { $ref: "#/components/schemas/ApiToken" } },
+                  },
+                },
+                example: { tokens: [exampleToken] },
+              },
+            },
+          },
+          "401": tokensUnauthorized,
+          "429": historyRateLimited,
+        },
+      },
+      post: {
+        tags: ["tokens"],
+        operationId: "tokensCreate",
+        summary: "Generate a token. This is the only response that contains it.",
+        security: [{ cookieAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["name"],
+                properties: { name: { type: "string", minLength: 1, maxLength: 64 } },
+              },
+              example: { name: "CRM sync" },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Created",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["token", "entry"],
+                  properties: {
+                    token: { type: "string" },
+                    entry: { $ref: "#/components/schemas/ApiToken" },
+                  },
+                },
+                example: { token: "ms_Ab3x…", entry: exampleToken },
+              },
+            },
+          },
+          "400": errorResponse("Bad name, or the token limit (20) is reached", {
+            code: "INVALID_REQUEST",
+            message: "Token name must be 1–64 characters",
+          }),
+          "401": tokensUnauthorized,
+          "403": historyForbidden,
+          "429": historyRateLimited,
+        },
+      },
+    },
+    "/api/tokens/{id}": {
+      delete: {
+        tags: ["tokens"],
+        operationId: "tokensRevoke",
+        summary: "Revoke a token. Calls using it get 401 from then on.",
+        security: [{ cookieAuth: [] }],
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+            example: exampleToken.id,
+          },
+        ],
+        responses: {
+          "204": { description: "Revoked" },
+          "401": tokensUnauthorized,
+          "403": historyForbidden,
+          "404": errorResponse("No token with that id", {
+            code: "NOT_FOUND",
+            message: "No such token",
           }),
           "429": historyRateLimited,
         },
@@ -342,7 +459,7 @@ export const openApiDocument = {
         type: "http",
         scheme: "bearer",
         description:
-          "The API_TOKEN secret. Optional on /api/check (authenticated checks are saved to history); a wrong token is always a 401.",
+          "An API token generated in Settings → API tokens. A wrong or revoked token is always a 401.",
       },
       cookieAuth: {
         type: "apiKey",
@@ -431,6 +548,17 @@ export const openApiDocument = {
           },
         ],
       },
+      ApiToken: {
+        type: "object",
+        required: ["id", "name", "prefix", "createdAt", "lastUsedAt"],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          name: { type: "string", maxLength: 64 },
+          prefix: { type: "string", description: "First characters of the token" },
+          createdAt: { type: "string", format: "date-time" },
+          lastUsedAt: { type: ["string", "null"], format: "date-time" },
+        },
+      },
       AuthSession: {
         type: "object",
         required: ["authenticated", "username", "loginEnabled"],
@@ -471,6 +599,7 @@ export const openApiDocument = {
                   "UNSUPPORTED_ADDRESS",
                   "INTERNAL",
                   "LOGIN_DISABLED",
+                  "INVALID_REQUEST",
                 ],
               },
               message: { type: "string" },

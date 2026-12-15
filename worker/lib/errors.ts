@@ -2,6 +2,7 @@ import type { ApiErrorBody, ApiErrorCode } from "@shared/types";
 
 const STATUS: Record<ApiErrorCode, number> = {
   INVALID_EMAIL: 400,
+  INVALID_REQUEST: 400,
   UNAUTHORIZED: 401,
   FORBIDDEN: 403,
   NOT_FOUND: 404,

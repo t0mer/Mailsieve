@@ -9,7 +9,6 @@ export interface Env {
   ALLOWED_ORIGINS?: string;
   LOG_LEVEL?: string;
   SESSION_TTL_SECONDS?: string;
-  API_TOKEN?: string;
   ADMIN_USERNAME?: string;
   ADMIN_PASSWORD?: string;
   SESSION_SECRET?: string;

@@ -52,10 +52,10 @@ function jsonExample(content: unknown): unknown {
   return obj(obj(content)["application/json"]).example;
 }
 
-/** Throws if the document isn't an OpenAPI object; tolerates missing optional parts. */
-/** Operations with this tag are hidden from the API view. */
-export const BROWSER_ONLY_TAG = "auth";
+/** Operations with these tags work only from the signed-in browser, so the API view hides them. */
+export const BROWSER_ONLY_TAGS: ReadonlySet<string> = new Set(["auth", "tokens"]);
 
+/** Throws if the document isn't an OpenAPI object; tolerates missing optional parts. */
 export function parseSpec(raw: unknown): ApiSpec {
   const doc = obj(raw);
   if (typeof doc.openapi !== "string" || typeof doc.paths !== "object" || doc.paths === null) {
@@ -69,7 +69,7 @@ export function parseSpec(raw: unknown): ApiSpec {
       const op = obj(obj(item)[method]);
       if (Object.keys(op).length === 0) continue;
       // Sign-in endpoints are for the dashboard itself, not for API callers.
-      if (arr(op.tags).includes(BROWSER_ONLY_TAG)) continue;
+      if (arr(op.tags).some((t) => typeof t === "string" && BROWSER_ONLY_TAGS.has(t))) continue;
       operations.push({
         id: str(op.operationId) || `${method}-${path}`,
         method: method.toUpperCase(),

@@ -37,5 +37,5 @@
   ],
   // Secrets (`wrangler secret put <NAME>`, or .dev.vars locally):
   //   ADMIN_USERNAME, ADMIN_PASSWORD, SESSION_SECRET  enable the admin login
-  //   API_TOKEN                                       lets API callers save checks to history
+  // API tokens are generated in Settings and stored (hashed) in HISTORY_DB.
 }

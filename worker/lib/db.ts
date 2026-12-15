@@ -10,6 +10,14 @@ const SCHEMA = [
      created_at INTEGER NOT NULL
    )`,
   "CREATE INDEX IF NOT EXISTS history_created_at ON history (created_at DESC)",
+  `CREATE TABLE IF NOT EXISTS api_tokens (
+     id TEXT PRIMARY KEY,
+     name TEXT NOT NULL,
+     prefix TEXT NOT NULL,
+     token_hash TEXT NOT NULL UNIQUE,
+     created_at INTEGER NOT NULL,
+     last_used_at INTEGER
+   )`,
 ];
 
 /**
