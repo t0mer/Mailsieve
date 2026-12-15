@@ -27,7 +27,7 @@ It runs as a single **Cloudflare Worker** that serves both the JSON API and a Re
 ## Features
 
 - **Single check:**
-  - a verdict (deliverable, undeliverable, risky, invalid or unknown) with the reason and a 0–100 score
+  - a verdict (deliverable, undeliverable, risky or unknown) with the reason and a 0–100 score
   - the individual checks: format, MX, SMTP, catch-all, role, disposable and free provider
   - "did you mean" suggestions, plus the raw upstream response with a Copy JSON button
 - **Bulk check:**
@@ -110,15 +110,14 @@ flowchart LR
 
    | Order | Condition                                            | Verdict                     |
    | ----- | ---------------------------------------------------- | --------------------------- |
-   | 1     | Format invalid                                       | `invalid`                   |
-   | 2     | No MX records                                        | `undeliverable`             |
-   | 3     | `sub_status` is `mailbox_not_found` / `smtp_blocked` | `undeliverable` / `unknown` |
-   | 4     | Catch-all domain                                     | `risky`                     |
-   | 5     | Disposable address                                   | `risky`                     |
-   | 6     | SMTP check passed                                    | `deliverable`               |
-   | 7     | Otherwise                                            | `undeliverable`             |
+   | 1     | No MX records                                        | `undeliverable`             |
+   | 2     | `sub_status` is `mailbox_not_found` / `smtp_blocked` | `undeliverable` / `unknown` |
+   | 3     | Catch-all domain                                     | `risky`                     |
+   | 4     | Disposable address                                   | `risky`                     |
+   | 5     | SMTP check passed                                    | `deliverable`               |
+   | 6     | Otherwise                                            | `undeliverable`             |
 
-   Missing or ambiguous fields give `unknown`.
+   Missing or ambiguous fields give `unknown`. Addresses that fail the format check never get a verdict: they come back as an `INVALID_EMAIL` (400) or `UNSUPPORTED_ADDRESS` (422) error.
 
 4. Successful results are cached for `CACHE_TTL_SECONDS`, keyed by the SHA-256 of the lower-cased address. Errors are never cached.
 
@@ -127,7 +126,7 @@ flowchart LR
 ## Requirements
 
 - A Cloudflare account. The Workers free plan is enough.
-- Node.js **22.22 or newer** (`.nvmrc` pins 24) and npm.
+- Node.js **22.22.2+, 24.15+ or 26+** (`.nvmrc` pins 24) and npm.
 
 ## Deploy
 
@@ -202,17 +201,17 @@ curl "https://<your-worker>/api/check?email=someone@example.com" \
 
 Errors always use one envelope: `{ "error": { "code": "…", "message": "…" } }`.
 
-| Code                  | HTTP | When                                                                                |
-| --------------------- | ---- | ----------------------------------------------------------------------------------- |
-| `INVALID_EMAIL`       | 400  | Missing, longer than 254 characters, not a valid address, or a malformed POST body. |
-| `UNAUTHORIZED`        | 401  | `API_TOKEN` is set and the bearer token is missing or wrong.                        |
-| `NOT_FOUND`           | 404  | Unknown `/api/*` path.                                                              |
-| `UNSUPPORTED_ADDRESS` | 422  | Upstream can't check a syntactically valid address, for example `+` sub-addressing. |
-| `RATE_LIMITED`        | 429  | The per-IP limit was hit. Includes a `Retry-After` header.                          |
-| `INTERNAL`            | 500  | Anything unexpected. Stack traces are never returned.                               |
-| `UPSTREAM_SECRET`     | 502  | The homepage secret couldn't be obtained.                                           |
-| `UPSTREAM_ERROR`      | 502  | Upstream still failed after one retry.                                              |
-| `UPSTREAM_TIMEOUT`    | 504  | Upstream didn't answer within 15 s.                                                 |
+| Code                  | HTTP | When                                                                                    |
+| --------------------- | ---- | --------------------------------------------------------------------------------------- |
+| `INVALID_EMAIL`       | 400  | Missing, longer than 254 characters, not a valid address, or a malformed POST body.     |
+| `UNAUTHORIZED`        | 401  | `API_TOKEN` is set and the bearer token is missing or wrong.                            |
+| `NOT_FOUND`           | 404  | Unknown `/api/*` path.                                                                  |
+| `UNSUPPORTED_ADDRESS` | 422  | Upstream can't check a syntactically valid address, for example `+` sub-addressing.     |
+| `RATE_LIMITED`        | 429  | The per-IP limit was hit. Includes a `Retry-After` header.                              |
+| `INTERNAL`            | 500  | Anything unexpected. Stack traces are never returned.                                   |
+| `UPSTREAM_SECRET`     | 502  | The homepage secret couldn't be obtained.                                               |
+| `UPSTREAM_ERROR`      | 502  | Upstream failed: unreachable, rate-limited, or still rejected after one secret refresh. |
+| `UPSTREAM_TIMEOUT`    | 504  | Upstream didn't answer within 15 s.                                                     |
 
 ## Security
 
@@ -236,7 +235,7 @@ Errors always use one envelope: `{ "error": { "code": "…", "message": "…" } 
 
 - **Catch-all detection is unreliable upstream:** mailboxlayer sometimes reports `catch_all: true` for non-existent Gmail mailboxes and for domains without MX records. Mailsieve gives priority to the more specific `sub_status` (`mailbox_not_found`, `smtp_blocked`) when it is present.
 - **`+` addresses can't be verified:** upstream strips the tag and reports the address as malformed. Mailsieve returns `UNSUPPORTED_ADDRESS` (422) instead of a misleading verdict.
-- **Upstream dependency:** results depend entirely on mailboxlayer's demo endpoint. If it changes or goes down, checks fail with `UPSTREAM_*` errors and the health dot turns red.
+- **Upstream dependency:** results depend entirely on mailboxlayer's demo endpoint. If it changes or goes down, checks fail with `UPSTREAM_*` errors and the health dot turns amber ("Upstream unreachable").
 - **Caching needs a custom domain:** the [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) doesn't persist on `*.workers.dev` subdomains, so result caching only takes effect on a custom domain or route.
 - **Mailsieve does no SMTP probing of its own.** Outbound port 25 is blocked on Workers.
 
