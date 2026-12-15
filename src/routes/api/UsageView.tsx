@@ -79,17 +79,22 @@ export default function UsageView() {
   if (!shown) return bar;
   const data = shown;
   if (data.tokens.length === 0) {
+    // Revoked tokens only show up when they have calls in range, so keep the
+    // filters: a longer range can still reach their history.
     return (
-      <EmptyState
-        icon={KeyRound}
-        title="No API tokens yet"
-        description="Usage is recorded for calls made with an API token. Generate one in Settings and give it to an integration."
-        action={
-          <Button asChild>
-            <Link to="/settings">Generate a token</Link>
-          </Button>
-        }
-      />
+      <div className="flex flex-col gap-4">
+        {bar}
+        <EmptyState
+          icon={KeyRound}
+          title="No tokens to show"
+          description="There are no active API tokens, and no revoked token made calls in this range. Generate a token in Settings, or pick a longer range."
+          action={
+            <Button asChild>
+              <Link to="/settings">Generate a token</Link>
+            </Button>
+          }
+        />
+      </div>
     );
   }
 

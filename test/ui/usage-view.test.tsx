@@ -223,10 +223,12 @@ describe("API usage tab", () => {
     expect(screen.getByRole("button", { name: "7 days" })).toBeInTheDocument();
   });
 
-  it("points to Settings when there are no tokens", async () => {
+  it("keeps the filters and points to Settings when no token is in range", async () => {
     mockUsage(() => jsonResponse({ ...REPORT, tokens: [], buckets: [], outcomes: [] }));
     await renderRoute("/api?view=usage");
-    expect(await screen.findByText("No API tokens yet")).toBeInTheDocument();
+    expect(await screen.findByText("No tokens to show")).toBeInTheDocument();
+    // Revoked tokens with older calls must stay reachable: the range filter stays.
+    expect(screen.getByRole("button", { name: "90 days" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Generate a token" })).toHaveAttribute(
       "href",
       "/settings",
