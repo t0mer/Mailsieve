@@ -1,5 +1,5 @@
 import type { UsageReport } from "@shared/types";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { settingsStore } from "@/lib/settings";
@@ -174,6 +174,30 @@ describe("API usage tab", () => {
       "aria-pressed",
       "true",
     );
+  });
+
+  it("refreshes preset ranges every minute, but not custom ones", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      mockUsage();
+      await renderRoute("/api?view=usage&range=24h");
+      await screen.findByRole("heading", { name: "Calls over time" });
+      expect(usageRequests).toHaveLength(1);
+      await act(async () => {
+        vi.advanceTimersByTime(60_000);
+      });
+      await waitFor(() => expect(usageRequests).toHaveLength(2));
+      expect(screen.getByRole("heading", { name: "Calls over time" })).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "Custom range" }));
+      await waitFor(() => expect(usageRequests).toHaveLength(3));
+      await act(async () => {
+        vi.advanceTimersByTime(120_000);
+      });
+      expect(usageRequests).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows an inline error and makes no request for a bad custom range", async () => {

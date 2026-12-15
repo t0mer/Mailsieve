@@ -1,5 +1,5 @@
 import { BarChart3, KeyRound } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/states/EmptyState";
@@ -37,6 +37,13 @@ export default function UsageView() {
     void attempt; // a retry re-reads the clock
     return resolveRange(parseFilters(new URLSearchParams(filtersKey)), new Date());
   }, [filtersKey, attempt]);
+  // Preset ranges end "now", so they refresh every minute like the app's other live data.
+  const isPreset = filters.range !== "custom";
+  useEffect(() => {
+    if (!isPreset) return;
+    const id = setInterval(() => setAttempt((n) => n + 1), 60_000);
+    return () => clearInterval(id);
+  }, [isPreset]);
   const range = "error" in resolved ? null : resolved;
   const rangeError = "error" in resolved ? resolved.error : null;
   // Token and kind filters are applied in the browser, so changing them needs no request.
