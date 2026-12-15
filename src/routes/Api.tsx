@@ -200,7 +200,7 @@ export default function Api() {
           ) : (
             <p className="text-muted-foreground">
               If this server requires a token, save it in{" "}
-              <Link to="/settings" className="text-primary underline-offset-4 hover:underline">
+              <Link to="/settings" className="text-primary underline underline-offset-4">
                 Settings
               </Link>{" "}
               and the snippets will include the header.

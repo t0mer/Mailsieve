@@ -35,7 +35,7 @@ export default function Check() {
   const [state, setState] = useState<CheckState>({ status: "idle" });
   const controllerRef = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const ids = { input: useId(), error: useId(), fresh: useId() };
+  const ids = { input: useId(), error: useId(), fresh: useId(), result: useId() };
 
   const [runId, setRunId] = useState(0);
   const remaining = useCountdown(
@@ -172,7 +172,10 @@ export default function Check() {
       )}
 
       {(state.status === "loading" || state.status === "success") && (
-        <section aria-label="Result" className="flex flex-col gap-4">
+        <section aria-labelledby={ids.result} className="flex flex-col gap-4">
+          <h2 id={ids.result} className="sr-only">
+            Result
+          </h2>
           <SieveLoader key={runId} result={state.status === "success" ? state.result : null} />
           {state.status === "success" && (
             <ResultCard result={state.result} onCheck={(next) => void run(next)} />
