@@ -37,10 +37,12 @@ describe("API view", () => {
     expect(screen.getAllByText("GET").length).toBe(4);
     expect(screen.getAllByText("POST").length).toBe(1);
     expect(screen.getAllByText("DELETE").length).toBe(2);
-    expect(screen.getAllByText("Optional bearer token")).toHaveLength(2);
-    expect(screen.getAllByText("Bearer token required")).toHaveLength(3);
-    // Browser-only sign-in endpoints are not listed.
+    // Checks need a token now; only health and openapi are public.
+    expect(screen.queryByText("Optional bearer token")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Bearer token required")).toHaveLength(5);
+    // Browser-only sign-in and token-management endpoints are not listed.
     expect(screen.queryByText("/api/auth/login", { selector: "code" })).not.toBeInTheDocument();
+    expect(screen.queryByText("/api/tokens", { selector: "code" })).not.toBeInTheDocument();
   });
 
   it("builds curl snippets for the current origin", async () => {
@@ -64,6 +66,11 @@ describe("API view", () => {
       "Authorization: Bearer $MAILSIEVE_TOKEN",
     );
     expect(region("curl for GET /api/health")).not.toHaveTextContent("Authorization");
+    expect(screen.getByRole("link", { name: "Settings → API tokens" })).toHaveAttribute(
+      "href",
+      "/settings",
+    );
+    expect(screen.queryByText("API_TOKEN")).not.toBeInTheDocument();
   });
 
   it("shows example request and response bodies", async () => {

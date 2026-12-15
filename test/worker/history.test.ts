@@ -5,6 +5,7 @@ import notFound from "../fixtures/check-not-found.json";
 import type { ApiErrorBody, CheckResult, HistoryEntry } from "../../shared/types";
 import { clearHistory, listHistory, saveCheck } from "../../worker/lib/history";
 import { createSession, SESSION_COOKIE } from "../../worker/lib/session";
+import { createToken, listTokens, revokeToken } from "../../worker/lib/tokens";
 import { resetSecretCache } from "../../worker/upstream/mailboxlayer";
 import { call, denyLimiter, json, mockUpstream, uniqueEmail } from "./helpers";
 
@@ -12,14 +13,16 @@ const ADMIN = {
   ADMIN_USERNAME: "admin",
   ADMIN_PASSWORD: "pw-for-tests",
   SESSION_SECRET: "secret-for-tests",
-  API_TOKEN: "api-token-for-tests",
   CACHE_TTL_SECONDS: "0",
 };
 const ORIGIN = "https://mailsieve.test";
 const db = env.HISTORY_DB;
 
 let cookie = "";
+let apiToken = "";
 beforeEach(async () => {
+  for (const t of await listTokens(db)) await revokeToken(db, t.id);
+  apiToken = (await createToken(db, "history tests")).token;
   resetSecretCache();
   await clearHistory(db);
   const token = await createSession(
@@ -54,7 +57,7 @@ describe("saving checks", () => {
     const web = await check(a, { Cookie: cookie });
     expect(web.status).toBe(200);
     expect(web.headers.get("X-Mailsieve-Saved")).toBe("true");
-    const api = await check(b, { Authorization: `Bearer ${ADMIN.API_TOKEN}` });
+    const api = await check(b, { Authorization: `Bearer ${apiToken}` });
     expect(api.headers.get("X-Mailsieve-Saved")).toBe("true");
 
     const entries = await list();
@@ -64,6 +67,19 @@ describe("saving checks", () => {
     ]);
     expect(entries[0]).toMatchObject({ verdict: "deliverable", cached: false });
     expect(entries[0]?.id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("a signed-in session needs no Sec-Fetch-Site header", async () => {
+    const email = uniqueEmail();
+    mockUpstream({ check: () => asUpstream(email, deliverable) });
+    const res = await call(
+      `/api/check?email=${email}`,
+      ADMIN,
+      { headers: { Cookie: cookie } },
+      { browser: false },
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Mailsieve-Saved")).toBe("true");
   });
 
   it("does not save anonymous checks", async () => {
@@ -240,7 +256,7 @@ describe("/api/history", () => {
     );
     const res = await call("/api/history", ADMIN, {
       method: "DELETE",
-      headers: { Authorization: `Bearer ${ADMIN.API_TOKEN}` },
+      headers: { Authorization: `Bearer ${apiToken}` },
     });
     expect(res.status).toBe(204);
     expect(await list()).toEqual([]);

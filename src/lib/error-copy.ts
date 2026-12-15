@@ -66,6 +66,9 @@ export function friendlyError(error: unknown): FriendlyError {
         title: "Verification service problem",
         message: "The verification service couldn't complete the check. Try again shortly.",
       };
+    case "INVALID_REQUEST":
+      // The server's own message ("Token name must be…", "at most 20 tokens…").
+      return { ...base, retryable: false, title: "Not saved", message: error.message };
     case "FORBIDDEN":
       return {
         ...base,

@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { env } from "cloudflare:workers";
 import deliverable from "../fixtures/check-deliverable.json";
 import notFound from "../fixtures/check-not-found.json";
 import homepage from "../fixtures/homepage.html?raw";
 import type { ApiErrorBody, CheckResult, HealthResponse } from "../../shared/types";
+import { createToken, listTokens, revokeToken } from "../../worker/lib/tokens";
 import { HEALTH_PROBE_TTL_MS, resetHealthProbe } from "../../worker/routes/health";
 import { resetSecretCache } from "../../worker/upstream/mailboxlayer";
 import { call, denyLimiter, json, mockUpstream, uniqueEmail } from "./helpers";
@@ -113,37 +115,71 @@ describe("result cache", () => {
 });
 
 describe("auth", () => {
-  const token = "test-token-123";
-
-  it("open when API_TOKEN is unset", async () => {
-    const email = uniqueEmail();
-    mockUpstream({ check: () => asUpstream(email, deliverable) });
-    expect((await call(`/api/check?email=${email}`, { API_TOKEN: undefined })).status).toBe(200);
+  let token = "";
+  beforeEach(async () => {
+    for (const t of await listTokens(env.HISTORY_DB)) await revokeToken(env.HISTORY_DB, t.id);
+    token = (await createToken(env.HISTORY_DB, "platform tests")).token;
   });
 
-  it("anonymous calls stay open when API_TOKEN is set", async () => {
+  it("the dashboard's own page can check without a token", async () => {
     const email = uniqueEmail();
     mockUpstream({ check: () => asUpstream(email, deliverable) });
-    expect((await call(`/api/check?email=${email}`, { API_TOKEN: token })).status).toBe(200);
+    const res = await call(`/api/check?email=${email}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Mailsieve-Saved")).toBe("false");
   });
 
-  it("401 for any bearer token when API_TOKEN is unset", async () => {
+  it.each([[undefined], ["cross-site"], ["same-site"], ["none"], ["SAME-ORIGIN"]])(
+    "401 without a token when Sec-Fetch-Site is %s",
+    async (site) => {
+      const { calls } = mockUpstream({ check: () => json(deliverable) });
+      const headers: Record<string, string> = site ? { "Sec-Fetch-Site": site } : {};
+      for (const init of [
+        { headers },
+        {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ email: "a@b.co" }),
+        },
+      ]) {
+        const path = init.method ? "/api/check" : "/api/check?email=a@b.co";
+        const res = await call(path, {}, init, { browser: false });
+        expect(res.status).toBe(401);
+        const body = await res.json<ApiErrorBody>();
+        expect(body.error).toEqual({ code: "UNAUTHORIZED", message: "An API token is required" });
+        expect(res.headers.get("WWW-Authenticate")).toMatch(/^Bearer/);
+      }
+      expect(calls.check).toHaveLength(0);
+    },
+  );
+
+  it("a cross-origin page allowed by ALLOWED_ORIGINS still needs a token", async () => {
     const { calls } = mockUpstream({ check: () => json(deliverable) });
     const res = await call(
       "/api/check?email=a@b.co",
-      { API_TOKEN: undefined },
-      { headers: { Authorization: "Bearer anything" } },
+      { ALLOWED_ORIGINS: "https://app.example" },
+      { headers: { Origin: "https://app.example", "Sec-Fetch-Site": "cross-site" } },
     );
     expect(res.status).toBe(401);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("https://app.example");
     expect(calls.check).toHaveLength(0);
   });
 
-  it.each(["Bearer wrong", "Basic dGVzdA==", `Bearer ${token}x`, "Bearer test-token-124"])(
+  it("an API client with a token needs no browser headers", async () => {
+    const email = uniqueEmail();
+    mockUpstream({ check: () => asUpstream(email, deliverable) });
+    const headers = { Authorization: `Bearer ${token}` };
+    const res = await call(`/api/check?email=${email}`, {}, { headers }, { browser: false });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Mailsieve-Saved")).toBe("true");
+  });
+
+  it.each(["Bearer wrong", "Basic dGVzdA==", "Bearer ms_made-up-token", "TOKEN+x"])(
     "401 with Authorization %s",
     async (authorization) => {
       const { calls } = mockUpstream({ check: () => json(deliverable) });
-      const headers = { Authorization: authorization };
-      const res = await call("/api/check?email=a@b.co", { API_TOKEN: token }, { headers });
+      const headers = { Authorization: authorization.replace("TOKEN", `Bearer ${token}`) };
+      const res = await call("/api/check?email=a@b.co", {}, { headers });
       expect(res.status).toBe(401);
       expect((await res.json<ApiErrorBody>()).error.code).toBe("UNAUTHORIZED");
       expect(res.headers.get("WWW-Authenticate")).toMatch(/^Bearer/);
@@ -151,21 +187,28 @@ describe("auth", () => {
     },
   );
 
-  it("200 with the right bearer token", async () => {
+  it("200 with a generated token, and records when it was used", async () => {
     const email = uniqueEmail();
     mockUpstream({ check: () => asUpstream(email, deliverable) });
-    const res = await call(
-      `/api/check?email=${email}`,
-      { API_TOKEN: token },
-      { headers: { Authorization: `Bearer ${token}` } },
-    );
-    expect(res.status).toBe(200);
+    const headers = { Authorization: `Bearer ${token}` };
+    expect((await call(`/api/check?email=${email}`, {}, { headers })).status).toBe(200);
+    const [info] = await listTokens(env.HISTORY_DB);
+    expect(info?.lastUsedAt).not.toBeNull();
+  });
+
+  it("401 once the token is revoked", async () => {
+    const { calls } = mockUpstream({ check: () => json(deliverable) });
+    const [info] = await listTokens(env.HISTORY_DB);
+    await revokeToken(env.HISTORY_DB, info?.id ?? "");
+    const headers = { Authorization: `Bearer ${token}` };
+    expect((await call("/api/check?email=a@b.co", {}, { headers })).status).toBe(401);
+    expect(calls.check).toHaveLength(0);
   });
 
   it("health and openapi stay public", async () => {
     mockUpstream({ check: () => json({}) });
-    expect((await call("/api/health", { API_TOKEN: token })).status).toBe(200);
-    expect((await call("/api/openapi.json", { API_TOKEN: token })).status).toBe(200);
+    expect((await call("/api/health")).status).toBe(200);
+    expect((await call("/api/openapi.json")).status).toBe(200);
   });
 });
 
@@ -201,7 +244,7 @@ describe("rate limiting", () => {
   it("is applied before auth so token guessing is throttled", async () => {
     const res = await call(
       "/api/check?email=a@b.co",
-      { RATE_LIMITER: deny, API_TOKEN: "t" },
+      { RATE_LIMITER: deny },
       { headers: { Authorization: "Bearer wrong" } },
     );
     expect(res.status).toBe(429);
@@ -309,6 +352,8 @@ describe("/api/openapi.json", () => {
         "/api/openapi.json",
         "/api/auth/session",
         "/api/auth/login",
+        "/api/tokens",
+        "/api/tokens/{id}",
         "/api/auth/logout",
         "/api/history",
         "/api/history/{id}",

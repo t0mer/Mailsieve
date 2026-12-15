@@ -42,12 +42,23 @@ export const denyLimiter: RateLimit = { limit: async () => ({ success: false }) 
 
 /**
  * Calls the Worker app with env overrides (allow-all rate limiter by default)
- * and waits for waitUntil work such as cache writes.
+ * and waits for waitUntil work such as cache writes. By default the request
+ * looks like it comes from the dashboard page (`Sec-Fetch-Site: same-origin`);
+ * pass `browser: false` to act as a non-browser API client.
  */
-export async function call(path: string, overrides: Partial<Env> = {}, init?: RequestInit) {
+export async function call(
+  path: string,
+  overrides: Partial<Env> = {},
+  init?: RequestInit,
+  { browser = true }: { browser?: boolean } = {},
+) {
   const ctx = createExecutionContext();
+  const request = new Request(`https://mailsieve.test${path}`, init);
+  if (browser && !request.headers.has("Sec-Fetch-Site")) {
+    request.headers.set("Sec-Fetch-Site", "same-origin");
+  }
   const res = await app.fetch(
-    new Request(`https://mailsieve.test${path}`, init),
+    request,
     { ...env, RATE_LIMITER: allowLimiter, LOGIN_LIMITER: allowLimiter, ...overrides },
     ctx,
   );

@@ -48,8 +48,8 @@ export const SIGNED_OUT = { authenticated: false, username: null, loginEnabled: 
 type Handler = (url: URL, init: RequestInit | undefined) => Response | Promise<Response>;
 
 /**
- * Routes fetch by pathname. Unless overridden, /api/health is healthy and
- * /api/auth/session reports a signed-in admin.
+ * Routes fetch by pathname. Unless overridden, /api/health is healthy,
+ * /api/auth/session reports a signed-in admin and there are no API tokens.
  */
 export function mockApi(handlers: Record<string, Handler>) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -60,6 +60,7 @@ export function mockApi(handlers: Record<string, Handler>) {
     const defaults: Record<string, Handler> = {
       "/api/health": () => jsonResponse(HEALTHY),
       "/api/auth/session": () => jsonResponse(SIGNED_IN),
+      "/api/tokens": () => jsonResponse({ tokens: [] }),
     };
     const handler = handlers[url.pathname] ?? defaults[url.pathname];
     if (!handler) throw new Error(`unexpected fetch ${url.pathname}`);

@@ -1,36 +1,8 @@
 import type { CheckResult, HistoryEntry, HistorySource } from "@shared/types";
+import { ensureSchema } from "./db";
 
 /** Newest entries kept; older ones are pruned on every insert. */
 export const HISTORY_LIMIT = 1000;
-
-const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS history (
-     id TEXT PRIMARY KEY,
-     email TEXT NOT NULL,
-     checked_as TEXT,
-     verdict TEXT NOT NULL,
-     source TEXT NOT NULL,
-     result_json TEXT NOT NULL,
-     checked_at TEXT NOT NULL,
-     created_at INTEGER NOT NULL
-   )`,
-  "CREATE INDEX IF NOT EXISTS history_created_at ON history (created_at DESC)",
-];
-
-/**
- * The table is created on first use (once per isolate), so a deploy needs no
- * separate migration step. Both statements are idempotent.
- */
-const ready = new WeakMap<D1Database, Promise<unknown>>();
-function ensureSchema(db: D1Database): Promise<unknown> {
-  let p = ready.get(db);
-  if (!p) {
-    p = db.batch(SCHEMA.map((sql) => db.prepare(sql)));
-    p.catch(() => ready.delete(db));
-    ready.set(db, p);
-  }
-  return p;
-}
 
 export async function saveCheck(
   db: D1Database,

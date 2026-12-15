@@ -40,6 +40,22 @@ export interface HistoryEntry extends CheckResult {
   source: HistorySource;
 }
 
+/** A generated API token as listed (GET /api/tokens). The token itself is never listed. */
+export interface ApiTokenInfo {
+  id: string;
+  name: string;
+  /** First characters of the token, to tell tokens apart. */
+  prefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+/** POST /api/tokens: the only time the full token is returned. */
+export interface CreatedApiToken {
+  token: string;
+  entry: ApiTokenInfo;
+}
+
 export type ApiErrorCode =
   | "INVALID_EMAIL"
   | "UNAUTHORIZED"
@@ -51,7 +67,8 @@ export type ApiErrorCode =
   | "UPSTREAM_TIMEOUT"
   | "UNSUPPORTED_ADDRESS"
   | "INTERNAL"
-  | "LOGIN_DISABLED";
+  | "LOGIN_DISABLED"
+  | "INVALID_REQUEST";
 
 export interface ApiErrorBody {
   error: { code: ApiErrorCode; message: string };
