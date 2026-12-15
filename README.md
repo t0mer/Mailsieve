@@ -163,7 +163,7 @@ npx wrangler secret put SESSION_SECRET
 
 Until all three are set, the Check page works but sign-in is disabled, so the other pages can't be opened.
 
-To call the API, sign in, open **Settings → API tokens**, generate a token and send it as `Authorization: Bearer <token>`. Earlier versions used an `API_TOKEN` secret; it is no longer read, so delete it if you set one.
+To call the API, sign in, open **Settings → API tokens**, generate a token and send it as `Authorization: Bearer <token>`. Tokens can only be created while signed in, so API access needs the admin login to be set up. Earlier versions used an `API_TOKEN` secret; it is no longer read, so delete it if you set one.
 
 You can also set the secrets under **Workers & Pages → mailsieve → Settings → Variables and Secrets** in the Cloudflare dashboard.
 
@@ -265,6 +265,7 @@ Errors always use one envelope: `{ "error": { "code": "…", "message": "…" } 
 - **API tokens:**
   - Each token is 256 random bits (`ms_…`). It is shown once when generated and stored only as a SHA-256 hash, so a leaked database doesn't reveal working tokens. The list keeps the first 7 characters so you can tell tokens apart.
   - Only the signed-in admin can create or revoke tokens; a token can't manage tokens. Revoking takes effect on the next request.
+  - Tokens are independent of the admin password: changing `ADMIN_PASSWORD` or `SESSION_SECRET` signs out every session but doesn't revoke tokens. Revoke them in Settings if you suspect a leak.
   - A token is admin-equivalent for history: whoever holds it can read, delete and clear all saved checks, including those made in the dashboard. Give each integration its own token and revoke any you no longer use.
 - **Signed-out checks:** `/api/check` without a token or session is answered only when the browser marks the request as coming from Mailsieve's own page (`Sec-Fetch-Site: same-origin`), so the public Check page keeps working. Browsers set this header themselves and page scripts can't change it, but a non-browser client can fake it. It keeps casual API use off the token-less path and is not an authentication check; the per-IP rate limit still applies.
 - **Privacy:** history stores the full addresses and the upstream response in D1. Clear it from the History page or with `DELETE /api/history`.
