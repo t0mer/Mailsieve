@@ -1,5 +1,4 @@
 import type { ApiErrorBody, ApiErrorCode, CheckResult, HealthResponse } from "@shared/types";
-import { settingsStore } from "./settings";
 
 /** Error codes the client can produce on top of the API's own codes. */
 export type ClientErrorCode = ApiErrorCode | "NETWORK";
@@ -38,23 +37,31 @@ function parseRetryAfter(header: string | null): number | null {
 
 export interface RequestOptions {
   signal?: AbortSignal;
-  token?: string | null;
   init?: RequestInit;
 }
 
-/** Fetches a same-origin API path and returns parsed JSON or throws a typed ApiError. */
+/**
+ * Fetches a same-origin API path and returns parsed JSON (null for 204) or
+ * throws a typed ApiError. The session cookie rides along same-origin only.
+ */
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers = new Headers(options.init?.headers);
   headers.set("Accept", "application/json");
-  if (options.token) headers.set("Authorization", `Bearer ${options.token}`);
 
   let response: Response;
   try {
-    response = await fetch(path, { ...options.init, headers, signal: options.signal });
+    response = await fetch(path, {
+      ...options.init,
+      headers,
+      credentials: "same-origin",
+      signal: options.signal,
+    });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiError("NETWORK", "Could not reach the Mailsieve API.", 0, null);
   }
+
+  if (response.status === 204) return null as T;
 
   let body: unknown = null;
   try {
@@ -96,14 +103,11 @@ export interface CheckOptions {
   signal?: AbortSignal;
 }
 
-/** Checks one address. Sends the saved bearer token, if any. */
+/** Checks one address. When signed in, the server also saves it to history. */
 export function checkEmail(email: string, options: CheckOptions = {}): Promise<CheckResult> {
   const params = new URLSearchParams({ email });
   if (options.fresh) params.set("fresh", "1");
-  return apiRequest<CheckResult>(`/api/check?${params.toString()}`, {
-    signal: options.signal,
-    token: settingsStore.get().apiToken.trim() || null,
-  });
+  return apiRequest<CheckResult>(`/api/check?${params.toString()}`, { signal: options.signal });
 }
 
 export function isAbortError(error: unknown): boolean {

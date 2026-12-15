@@ -1,10 +1,12 @@
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { NavLink } from "react-router";
+import { useSignedIn } from "@/hooks/useSession";
+import { useSignOut } from "@/hooks/useSignOut";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { LogoMark } from "./Logo";
-import { NAV_ITEMS } from "./nav";
+import { navItems } from "./nav";
 import { ThemeToggle } from "./ThemeToggle";
 
 interface SidebarProps {
@@ -16,6 +18,8 @@ interface SidebarProps {
 export function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
+  const signedIn = useSignedIn();
+  const signOut = useSignOut();
 
   return (
     <aside
@@ -32,7 +36,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
       <nav aria-label="Main" className="flex-1 overflow-y-auto px-2 py-2">
         <ul className="flex flex-col gap-1">
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
+          {navItems(signedIn).map(({ to, label, icon: Icon }) => {
             const link = (
               <NavLink
                 to={to}
@@ -70,6 +74,16 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         )}
       >
         <ThemeToggle showLabel={!collapsed} side={collapsed ? "right" : "top"} />
+        {signedIn && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon" onClick={signOut} aria-label="Sign out">
+                <LogOut aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="right">Sign out</TooltipContent>
+          </Tooltip>
+        )}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

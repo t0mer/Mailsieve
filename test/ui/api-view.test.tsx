@@ -48,16 +48,15 @@ describe("API view", () => {
     await renderApi();
     await screen.findByRole("heading", { name: "Mailsieve API" });
     expect(region("curl for GET /api/check")).toHaveTextContent(
-      `curl -sS '${window.location.origin}/api/check?email=postmaster%40gmail.com'`,
+      `'${window.location.origin}/api/check?email=postmaster%40gmail.com'`,
     );
     const post = region("curl for POST /api/check").textContent ?? "";
     expect(post).toContain("-X POST");
     expect(post).toContain(`-d '{"email":"postmaster@gmail.com","fresh":false}'`);
-    expect(post).not.toContain("Authorization");
+    expect(post).toContain("Authorization: Bearer $MAILSIEVE_TOKEN");
   });
 
-  it("adds the bearer header via an env var, never the token itself", async () => {
-    settingsStore.set({ apiToken: "super-secret-token", bulkDelayMs: 500, defaultFresh: false });
+  it("adds the bearer header via an env var", async () => {
     mockApi({ "/api/openapi.json": () => jsonResponse(openApiDocument) });
     await renderApi();
     await screen.findByRole("heading", { name: "Mailsieve API" });
@@ -65,7 +64,6 @@ describe("API view", () => {
       "Authorization: Bearer $MAILSIEVE_TOKEN",
     );
     expect(region("curl for GET /api/health")).not.toHaveTextContent("Authorization");
-    expect(document.body).not.toHaveTextContent("super-secret-token");
   });
 
   it("shows example request and response bodies", async () => {

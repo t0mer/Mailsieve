@@ -118,15 +118,15 @@ describe("Check view", () => {
     expect(String(call?.[0])).toBe("/api/check?email=postmaster%40gmail.com&fresh=1");
   });
 
-  it("sends the saved bearer token", async () => {
-    settingsStore.set({ apiToken: "secret-token", bulkDelayMs: 500, defaultFresh: false });
+  it("sends the session cookie same-origin and never a bearer token", async () => {
     const fetchSpy = mockApi({ "/api/check": () => jsonResponse(makeResult()) });
     const user = userEvent.setup();
     await renderCheck();
     await user.type(input(), "postmaster@gmail.com{Enter}");
     await screen.findByText("Mailbox exists");
     const call = fetchSpy.mock.calls.find(([url]) => String(url).startsWith("/api/check"));
-    expect(new Headers(call?.[1]?.headers).get("Authorization")).toBe("Bearer secret-token");
+    expect(call?.[1]?.credentials).toBe("same-origin");
+    expect(new Headers(call?.[1]?.headers).has("Authorization")).toBe(false);
   });
 
   it("re-runs the check from a did-you-mean suggestion", async () => {
@@ -173,7 +173,7 @@ describe("Check view", () => {
     expect(historyStore.get()).toHaveLength(0);
   });
 
-  it("points to Settings on UNAUTHORIZED", async () => {
+  it("points to sign-in on UNAUTHORIZED", async () => {
     mockApi({
       "/api/check": () => jsonResponse({ error: { code: "UNAUTHORIZED", message: "x" } }, 401),
     });
@@ -181,11 +181,8 @@ describe("Check view", () => {
     await renderCheck();
     await user.type(input(), "user@example.org{Enter}");
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("API token required");
-    expect(within(alert).getByRole("link", { name: "Open Settings" })).toHaveAttribute(
-      "href",
-      "/settings",
-    );
+    expect(alert).toHaveTextContent("Signed out");
+    expect(within(alert).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   });
 
   it("reports a network failure", async () => {

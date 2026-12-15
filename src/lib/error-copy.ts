@@ -7,13 +7,13 @@ export interface FriendlyError {
   retryable: boolean;
   /** Seconds to wait before retrying (rate limits). */
   retryAfter: number | null;
-  /** Points the user at Settings (missing/wrong token). */
-  needsToken: boolean;
+  /** The session has ended: point the user at the sign-in page. */
+  needsSignIn: boolean;
 }
 
 /** Maps API errors to user-facing copy. Unknown errors never expose internals. */
 export function friendlyError(error: unknown): FriendlyError {
-  const base = { retryable: true, retryAfter: null, needsToken: false };
+  const base = { retryable: true, retryAfter: null, needsSignIn: false };
   if (!(error instanceof ApiError)) {
     return {
       ...base,
@@ -33,9 +33,9 @@ export function friendlyError(error: unknown): FriendlyError {
       return {
         ...base,
         retryable: false,
-        needsToken: true,
-        title: "API token required",
-        message: "This server needs an API token. Add it in Settings, then try again.",
+        needsSignIn: true,
+        title: "Signed out",
+        message: "Your session has ended. Sign in again to continue.",
       };
     case "RATE_LIMITED": {
       const seconds = error.retryAfter ?? 60;
@@ -65,6 +65,13 @@ export function friendlyError(error: unknown): FriendlyError {
         ...base,
         title: "Verification service problem",
         message: "The verification service couldn't complete the check. Try again shortly.",
+      };
+    case "FORBIDDEN":
+      return {
+        ...base,
+        retryable: false,
+        title: "Request refused",
+        message: "The server refused this request. Reload the page and try again.",
       };
     case "NETWORK":
       return {

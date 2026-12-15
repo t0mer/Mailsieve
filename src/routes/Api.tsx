@@ -1,6 +1,5 @@
 import { ExternalLink, KeyRound, LockOpen } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router";
 import { cn } from "cn";
 import { CodeBlock } from "@/components/CodeBlock";
 import { ErrorState } from "@/components/states/ErrorState";
@@ -9,7 +8,6 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiRequest, isAbortError } from "@/lib/api";
 import { buildCurl, parseSpec, type ApiOperation, type ApiSpec } from "@/lib/openapi";
-import { useSettings } from "@/lib/settings";
 
 type SpecState = { status: "loading" } | { status: "error" } | { status: "ready"; spec: ApiSpec };
 
@@ -40,9 +38,9 @@ function json(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
-function Operation({ op, hasToken }: { op: ApiOperation; hasToken: boolean }) {
+function Operation({ op }: { op: ApiOperation }) {
   const success = op.responses.find((r) => r.status.startsWith("2"));
-  const curl = buildCurl(op, window.location.origin, hasToken);
+  const curl = buildCurl(op, window.location.origin, true);
 
   return (
     <Card className="rounded-2xl shadow-sm" id={op.id}>
@@ -145,10 +143,8 @@ function Operation({ op, hasToken }: { op: ApiOperation; hasToken: boolean }) {
 }
 
 export default function Api() {
-  const settings = useSettings();
   const [state, setState] = useState<SpecState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const hasToken = settings.apiToken.trim() !== "";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -192,21 +188,12 @@ export default function Api() {
           <p>
             Base URL: <code className="font-mono break-all">{window.location.origin}</code>
           </p>
-          {hasToken ? (
-            <p className="text-muted-foreground">
-              Snippets send your saved token from the{" "}
-              <code className="font-mono">MAILSIEVE_TOKEN</code> environment variable. Set it first:{" "}
-              <code className="font-mono break-all">export MAILSIEVE_TOKEN=…</code>
-            </p>
-          ) : (
-            <p className="text-muted-foreground">
-              If this server requires a token, save it in{" "}
-              <Link to="/settings" className="text-primary underline underline-offset-4">
-                Settings
-              </Link>{" "}
-              and the snippets will include the header.
-            </p>
-          )}
+          <p className="text-muted-foreground">
+            Snippets read the server&apos;s <code className="font-mono">API_TOKEN</code> from the{" "}
+            <code className="font-mono">MAILSIEVE_TOKEN</code> environment variable. Set it first:{" "}
+            <code className="font-mono break-all">export MAILSIEVE_TOKEN=…</code>. Checks sent with
+            the token are saved to History; without it they work but aren&apos;t saved.
+          </p>
           <a
             href="/api/openapi.json"
             target="_blank"
@@ -221,7 +208,7 @@ export default function Api() {
       </Card>
 
       {spec.operations.map((op) => (
-        <Operation key={op.id} op={op} hasToken={hasToken} />
+        <Operation key={op.id} op={op} />
       ))}
     </div>
   );

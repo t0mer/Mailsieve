@@ -42,7 +42,7 @@ describe("Bulk view", () => {
 
   it("runs, reports progress and shows results with verdict counts", async () => {
     vi.useFakeTimers();
-    settingsStore.set({ apiToken: "", bulkDelayMs: 250, defaultFresh: false });
+    settingsStore.set({ bulkDelayMs: 250, defaultFresh: false });
     mockApi({
       "/api/check": (url) => {
         const email = url.searchParams.get("email") ?? "";
@@ -84,7 +84,7 @@ describe("Bulk view", () => {
 
   it("filters and sorts results", async () => {
     vi.useFakeTimers();
-    settingsStore.set({ apiToken: "", bulkDelayMs: 250, defaultFresh: false });
+    settingsStore.set({ bulkDelayMs: 250, defaultFresh: false });
     mockApi({
       "/api/check": (url) => {
         const email = url.searchParams.get("email") ?? "";

@@ -99,10 +99,9 @@ describe("history store", () => {
 
 describe("sanitizeSettings", () => {
   it("applies defaults and enforces the minimum bulk delay", () => {
-    expect(sanitizeSettings(null)).toEqual({ apiToken: "", bulkDelayMs: 500, defaultFresh: false });
+    expect(sanitizeSettings(null)).toEqual({ bulkDelayMs: 500, defaultFresh: false });
     expect(sanitizeSettings({ bulkDelayMs: 10 }).bulkDelayMs).toBe(250);
     expect(sanitizeSettings({ bulkDelayMs: "fast", apiToken: 5, defaultFresh: "yes" })).toEqual({
-      apiToken: "",
       bulkDelayMs: 500,
       defaultFresh: false,
     });

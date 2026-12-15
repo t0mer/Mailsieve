@@ -204,9 +204,9 @@ export default function Check() {
           onRetry={state.error.retryable ? () => void run(state.email) : undefined}
           retryDisabled={remaining > 0}
         >
-          {state.error.needsToken && (
+          {state.error.needsSignIn && (
             <Button variant="outline" size="sm" asChild>
-              <Link to="/settings">Open Settings</Link>
+              <Link to="/login">Sign in</Link>
             </Button>
           )}
         </ErrorState>
