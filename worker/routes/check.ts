@@ -8,6 +8,7 @@ import { saveCheck } from "../lib/history";
 import { ApiError } from "../lib/errors";
 import { maskEmail } from "../lib/log";
 import { enforceRateLimit } from "../lib/ratelimit";
+import { trackUsage } from "../lib/usage";
 import { isSameOriginBrowser, readJsonObject } from "../lib/request";
 import { assertSupported, toCheckResult } from "../lib/result";
 import { parseEmail, parseFresh, stripSubaddress } from "../lib/validate";
@@ -29,6 +30,7 @@ export async function runCheck(
       target === email ? { ...result, email } : { ...result, email, checkedAs: target };
     // Tells the dashboard whether this check reached History (a stale session doesn't).
     c.header("X-Mailsieve-Saved", (await remember(c, out)) ? "true" : "false");
+    c.set("checkResult", out);
     return out;
   };
 
@@ -76,6 +78,7 @@ async function readJsonBody(c: AppContext): Promise<Record<string, unknown>> {
 }
 
 export const checkRoutes = new Hono<AppEnv>()
+  .use(trackUsage("check"))
   // Rate limit first so failed bearer-token guesses are throttled too.
   .use(async (c, next) => {
     if (c.req.method === "OPTIONS") return next();

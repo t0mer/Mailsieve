@@ -38,6 +38,7 @@ export async function identifyCaller(c: AppContext): Promise<Caller> {
         ),
       );
     }
+    c.set("tokenId", found.id);
     return "token";
   }
   return (await hasSession(c)) ? "session" : "anonymous";
@@ -58,10 +59,13 @@ export async function requireAuthenticated(c: AppContext): Promise<Caller> {
 
 /**
  * Throws UNAUTHORIZED unless the session cookie is valid. Any Authorization
- * header is ignored: an API token is never enough to manage tokens.
+ * header is ignored: an API token is never enough to manage tokens or read usage.
  */
-export async function requireSession(c: AppContext): Promise<void> {
+export async function requireSession(
+  c: AppContext,
+  message = "Sign in to manage API tokens",
+): Promise<void> {
   if (!(await hasSession(c))) {
-    throw new ApiError("UNAUTHORIZED", "Sign in to manage API tokens");
+    throw new ApiError("UNAUTHORIZED", message);
   }
 }

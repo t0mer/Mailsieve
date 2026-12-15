@@ -53,7 +53,7 @@ function jsonExample(content: unknown): unknown {
 }
 
 /** Operations with these tags work only from the signed-in browser, so the API view hides them. */
-export const BROWSER_ONLY_TAGS: ReadonlySet<string> = new Set(["auth", "tokens"]);
+export const BROWSER_ONLY_TAGS: ReadonlySet<string> = new Set(["auth", "tokens", "usage"]);
 
 /** Throws if the document isn't an OpenAPI object; tolerates missing optional parts. */
 export function parseSpec(raw: unknown): ApiSpec {

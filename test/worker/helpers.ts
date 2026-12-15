@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import type { Env } from "../../worker/env";
 import app from "../../worker/index";
 import homepage from "../fixtures/homepage.html?raw";
+import { listTokens } from "../../worker/lib/tokens";
 
 export const FIXTURE_SECRET = "FIXTURE_SECRET_0123456789abcdef";
 
@@ -69,3 +70,9 @@ export async function call(
 let counter = 0;
 /** Unique address per test so the shared Cache API never leaks between tests. */
 export const uniqueEmail = () => `user${Date.now()}x${counter++}@gmail.com`;
+
+/** Removes every API token row, revoked ones included (revoking only marks a row). */
+export async function resetTokens(db: D1Database): Promise<void> {
+  await listTokens(db); // creates the schema on a fresh database
+  await db.prepare("DELETE FROM api_tokens").run();
+}

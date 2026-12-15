@@ -1,6 +1,6 @@
 import { ExternalLink, KeyRound, LockOpen } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { cn } from "cn";
 import { CodeBlock } from "@/components/CodeBlock";
 import { ErrorState } from "@/components/states/ErrorState";
@@ -143,7 +143,7 @@ function Operation({ op }: { op: ApiOperation }) {
   );
 }
 
-export default function Api() {
+function ApiReference() {
   const [state, setState] = useState<SpecState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -215,6 +215,53 @@ export default function Api() {
       {spec.operations.map((op) => (
         <Operation key={op.id} op={op} />
       ))}
+    </div>
+  );
+}
+
+// Recharts loads only with the usage tab.
+const UsageView = lazy(() => import("./api/UsageView"));
+
+const TABS = [
+  { view: null, label: "Reference", to: "/api" },
+  { view: "usage", label: "Usage", to: "/api?view=usage" },
+] as const;
+
+export default function Api() {
+  const [params] = useSearchParams();
+  const view = params.get("view") === "usage" ? "usage" : null;
+  return (
+    <div className="flex flex-col gap-6">
+      <nav aria-label="API sections">
+        <ul className="flex w-fit gap-1 rounded-xl bg-muted p-1">
+          {TABS.map((tab) => {
+            const current = tab.view === view;
+            return (
+              <li key={tab.label}>
+                <Link
+                  to={tab.to}
+                  aria-current={current ? "page" : undefined}
+                  className={cn(
+                    "inline-flex h-8 items-center rounded-lg px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                    current
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {tab.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+      {view === "usage" ? (
+        <Suspense fallback={<LoadingState label="Loading API usage…" rows={3} />}>
+          <UsageView />
+        </Suspense>
+      ) : (
+        <ApiReference />
+      )}
     </div>
   );
 }

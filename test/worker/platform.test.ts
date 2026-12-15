@@ -7,7 +7,7 @@ import type { ApiErrorBody, CheckResult, HealthResponse } from "../../shared/typ
 import { createToken, listTokens, revokeToken } from "../../worker/lib/tokens";
 import { HEALTH_PROBE_TTL_MS, resetHealthProbe } from "../../worker/routes/health";
 import { resetSecretCache } from "../../worker/upstream/mailboxlayer";
-import { call, denyLimiter, json, mockUpstream, uniqueEmail } from "./helpers";
+import { call, denyLimiter, json, mockUpstream, uniqueEmail, resetTokens } from "./helpers";
 
 const deny = denyLimiter;
 const asUpstream = (email: string, fixture: Record<string, unknown>) =>
@@ -117,7 +117,7 @@ describe("result cache", () => {
 describe("auth", () => {
   let token = "";
   beforeEach(async () => {
-    for (const t of await listTokens(env.HISTORY_DB)) await revokeToken(env.HISTORY_DB, t.id);
+    await resetTokens(env.HISTORY_DB);
     token = (await createToken(env.HISTORY_DB, "platform tests")).token;
   });
 
@@ -357,6 +357,7 @@ describe("/api/openapi.json", () => {
         "/api/auth/logout",
         "/api/history",
         "/api/history/{id}",
+        "/api/usage",
       ].sort(),
     );
   });

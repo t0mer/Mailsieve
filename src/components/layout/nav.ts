@@ -48,7 +48,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   {
     to: "/api",
     label: "API",
-    title: "API reference",
+    title: "API",
     icon: Code2,
     inBottomNav: true,
     requiresAuth: true,

@@ -101,3 +101,46 @@ export const EMAIL_PATTERN =
 export function isValidEmail(value: string): boolean {
   return value.length > 0 && value.length <= MAX_EMAIL_LENGTH && EMAIL_PATTERN.test(value);
 }
+
+/** Which API an API-token call used. */
+export type UsageEndpoint = "check" | "history";
+/** How an API-token call ended: "ok" or the error code it returned. */
+export type UsageOutcome = "ok" | ApiErrorCode;
+
+/** A token as the usage dashboard sees it (revoked ones stay so past usage keeps its name). */
+export interface UsageToken {
+  id: string;
+  name: string;
+  prefix: string;
+  revoked: boolean;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+/** API-token calls in one UTC hour, for one token and endpoint. */
+export interface UsageBucket {
+  /** Start of the UTC hour, ISO-8601. */
+  hour: string;
+  tokenId: string;
+  endpoint: UsageEndpoint;
+  calls: number;
+  ok: number;
+  errors: number;
+  cached: number;
+}
+
+export interface UsageOutcomeCount {
+  tokenId: string;
+  endpoint: UsageEndpoint;
+  outcome: UsageOutcome;
+  calls: number;
+}
+
+/** GET /api/usage. `tokens` is every active token plus revoked ones with usage in range. */
+export interface UsageReport {
+  from: string;
+  to: string;
+  tokens: UsageToken[];
+  buckets: UsageBucket[];
+  outcomes: UsageOutcomeCount[];
+}

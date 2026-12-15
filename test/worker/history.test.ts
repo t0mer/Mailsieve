@@ -5,9 +5,9 @@ import notFound from "../fixtures/check-not-found.json";
 import type { ApiErrorBody, CheckResult, HistoryEntry } from "../../shared/types";
 import { clearHistory, listHistory, saveCheck } from "../../worker/lib/history";
 import { createSession, SESSION_COOKIE } from "../../worker/lib/session";
-import { createToken, listTokens, revokeToken } from "../../worker/lib/tokens";
+import { createToken } from "../../worker/lib/tokens";
 import { resetSecretCache } from "../../worker/upstream/mailboxlayer";
-import { call, denyLimiter, json, mockUpstream, uniqueEmail } from "./helpers";
+import { call, denyLimiter, json, mockUpstream, uniqueEmail, resetTokens } from "./helpers";
 
 const ADMIN = {
   ADMIN_USERNAME: "admin",
@@ -21,7 +21,7 @@ const db = env.HISTORY_DB;
 let cookie = "";
 let apiToken = "";
 beforeEach(async () => {
-  for (const t of await listTokens(db)) await revokeToken(db, t.id);
+  await resetTokens(db);
   apiToken = (await createToken(db, "history tests")).token;
   resetSecretCache();
   await clearHistory(db);
