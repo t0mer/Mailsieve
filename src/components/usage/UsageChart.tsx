@@ -130,7 +130,9 @@ export function UsageChart({ rows, tokens, colors, granularity }: Props) {
               <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} />
               <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={40} />
               <ChartTooltip content={<ChartTooltipContent />} />
-              {series.length > 1 && <ChartLegend content={<ChartLegendContent className="flex-wrap gap-y-1" />} />}
+              {series.length > 1 && (
+                <ChartLegend content={<ChartLegendContent className="flex-wrap gap-y-1" />} />
+              )}
               {series.map((s, i) => (
                 <Bar
                   key={s.key}
