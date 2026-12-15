@@ -1,5 +1,6 @@
 import { ExternalLink, KeyRound, LockOpen } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router";
 import { cn } from "cn";
 import { CodeBlock } from "@/components/CodeBlock";
 import { ErrorState } from "@/components/states/ErrorState";
@@ -189,10 +190,14 @@ export default function Api() {
             Base URL: <code className="font-mono break-all">{window.location.origin}</code>
           </p>
           <p className="text-muted-foreground">
-            Snippets read the server&apos;s <code className="font-mono">API_TOKEN</code> from the{" "}
-            <code className="font-mono">MAILSIEVE_TOKEN</code> environment variable. Set it first:{" "}
-            <code className="font-mono break-all">export MAILSIEVE_TOKEN=…</code>. Checks sent with
-            the token are saved to History; without it they work but aren&apos;t saved.
+            API calls need a token: generate one in{" "}
+            <Link to="/settings" className="text-primary underline-offset-4 hover:underline">
+              Settings → API tokens
+            </Link>
+            . Snippets read it from the <code className="font-mono">MAILSIEVE_TOKEN</code>{" "}
+            environment variable, so set that first:{" "}
+            <code className="font-mono break-all">export MAILSIEVE_TOKEN=…</code>. Checks made with
+            a token are saved to History.
           </p>
           <a
             href="/api/openapi.json"

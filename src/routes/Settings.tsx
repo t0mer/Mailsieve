@@ -1,6 +1,7 @@
 import { LogOut, RotateCcw } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { ApiTokensCard } from "@/components/ApiTokensCard";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { THEME_OPTIONS } from "@/components/layout/theme-options";
 import { ErrorState } from "@/components/states/ErrorState";
@@ -175,6 +176,7 @@ export default function Settings() {
       )}
       <div key={generation} className="flex flex-col gap-6">
         <AccountCard />
+        <ApiTokensCard />
         <AppearanceCard />
         <ChecksCard />
       </div>

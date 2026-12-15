@@ -66,6 +66,11 @@ describe("API view", () => {
       "Authorization: Bearer $MAILSIEVE_TOKEN",
     );
     expect(region("curl for GET /api/health")).not.toHaveTextContent("Authorization");
+    expect(screen.getByRole("link", { name: "Settings → API tokens" })).toHaveAttribute(
+      "href",
+      "/settings",
+    );
+    expect(screen.queryByText("API_TOKEN")).not.toBeInTheDocument();
   });
 
   it("shows example request and response bodies", async () => {
