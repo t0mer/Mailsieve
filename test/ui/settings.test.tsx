@@ -1,9 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { historyStore } from "@/hooks/useHistory";
 import { settingsStore } from "@/lib/settings";
-import { makeResult, mockApi } from "./fixtures";
+import { mockApi } from "./fixtures";
 import { renderRoute } from "./fixtures";
 
 function renderSettings() {
@@ -12,31 +11,21 @@ function renderSettings() {
 
 beforeEach(() => {
   settingsStore.reload();
-  historyStore.reload();
 });
 
 describe("Settings view", () => {
-  it("saves a trimmed token from a masked field with show/hide", async () => {
-    mockApi({});
+  it("shows the signed-in account and signs out", async () => {
+    const fetchSpy = mockApi({ "/api/auth/logout": () => new Response(null, { status: 204 }) });
     const user = userEvent.setup();
     await renderSettings();
-    const input = screen.getByLabelText("API token");
-    expect(input).toHaveAttribute("type", "password");
-    await user.type(input, "  my-token  ");
-    const toggle = screen.getByRole("button", { name: "Show token" });
-    await user.click(toggle);
-    expect(input).toHaveAttribute("type", "text");
-    expect(screen.getByRole("button", { name: "Hide token" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
+    expect(await screen.findByText("admin")).toBeInTheDocument();
+    expect(screen.queryByLabelText("API token")).not.toBeInTheDocument();
+    await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Sign out" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: /really exists/ })).toBeInTheDocument(),
     );
-    await user.click(screen.getByRole("button", { name: "Save token" }));
-    expect(settingsStore.get().apiToken).toBe("my-token");
-    expect(screen.getByText("A token is saved.")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Remove token" }));
-    expect(settingsStore.get().apiToken).toBe("");
-    expect(input).toHaveValue("");
+    const call = fetchSpy.mock.calls.find(([url]) => String(url) === "/api/auth/logout");
+    expect(call?.[1]?.method).toBe("POST");
   });
 
   it("validates and saves the bulk delay", async () => {
@@ -80,8 +69,7 @@ describe("Settings view", () => {
   });
 
   it("resets all local data after confirmation", async () => {
-    settingsStore.set({ apiToken: "t", bulkDelayMs: 900, defaultFresh: true });
-    historyStore.set([{ ...makeResult(), id: "1" }]);
+    settingsStore.set({ bulkDelayMs: 900, defaultFresh: true });
     localStorage.setItem("mailsieve-theme", "dark");
     localStorage.setItem("unrelated-key", "keep");
     mockApi({});
@@ -93,8 +81,7 @@ describe("Settings view", () => {
         name: "Reset everything",
       }),
     );
-    expect(historyStore.get()).toEqual([]);
-    expect(settingsStore.get()).toEqual({ apiToken: "", bulkDelayMs: 500, defaultFresh: false });
+    expect(settingsStore.get()).toEqual({ bulkDelayMs: 500, defaultFresh: false });
     expect(localStorage.getItem("mailsieve-theme")).toBeNull();
     expect(localStorage.getItem("unrelated-key")).toBe("keep");
     await waitFor(() => expect(screen.getByLabelText("Bulk delay (ms)")).toHaveValue(500));

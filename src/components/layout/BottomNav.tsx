@@ -1,15 +1,18 @@
 import { NavLink } from "react-router";
-import { NAV_ITEMS } from "./nav";
+import { cn } from "cn";
+import { useSignedIn } from "@/hooks/useSession";
+import { navItems } from "./nav";
 
 /** Mobile navigation (< 768 px), fixed to the bottom and clear of the home indicator. */
 export function BottomNav() {
+  const items = navItems(useSignedIn()).filter((item) => item.inBottomNav);
   return (
     <nav
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur supports-[backdrop-filter]:bg-background/80 md:hidden"
     >
-      <ul className="grid grid-cols-4">
-        {NAV_ITEMS.filter((item) => item.inBottomNav).map(({ to, label, icon: Icon }) => (
+      <ul className={cn("grid", items.length > 2 ? "grid-cols-4" : "grid-cols-2")}>
+        {items.map(({ to, label, icon: Icon }) => (
           <li key={to}>
             <NavLink
               to={to}

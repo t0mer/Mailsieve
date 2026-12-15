@@ -1,8 +1,7 @@
-/** localStorage keys used by the app. Everything stays in the browser. */
+/** localStorage keys used by the app: display preferences only (history is on the server). */
 export const STORAGE_KEYS = {
   theme: "mailsieve-theme",
   sidebarCollapsed: "mailsieve-sidebar-collapsed",
-  history: "mailsieve-history",
   settings: "mailsieve-settings",
 } as const;
 

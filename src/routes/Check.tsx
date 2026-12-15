@@ -12,7 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { addToHistory } from "@/hooks/useHistory";
+import { useSession } from "@/hooks/useSession";
 import { VERDICT_META } from "@/lib/verdict-meta";
 import { useCountdown } from "@/hooks/useCountdown";
 import { checkEmail, isAbortError } from "@/lib/api";
@@ -28,6 +28,8 @@ type CheckState =
   | { status: "error"; email: string; error: FriendlyError; at: number };
 
 export default function Check() {
+  const session = useSession();
+  const signedOut = session.status === "ready" && !session.authenticated;
   const settings = useSettings();
   const [email, setEmail] = useState("");
   const [fresh, setFresh] = useState(settings.defaultFresh);
@@ -71,7 +73,7 @@ export default function Check() {
     try {
       const result = await checkEmail(value, { fresh, signal: controller.signal });
       if (controller.signal.aborted) return;
-      addToHistory(result);
+      // The server saves it to history when signed in.
       setState({ status: "success", result });
     } catch (error) {
       if (isAbortError(error) || controller.signal.aborted) return;
@@ -130,11 +132,22 @@ export default function Check() {
                 </p>
               )}
             </div>
-            <div className="flex items-center gap-3">
-              <Switch id={ids.fresh} checked={fresh} onCheckedChange={setFresh} />
-              <Label htmlFor={ids.fresh} className="font-normal">
-                Bypass cache
-              </Label>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <Switch id={ids.fresh} checked={fresh} onCheckedChange={setFresh} />
+                <Label htmlFor={ids.fresh} className="font-normal">
+                  Bypass cache
+                </Label>
+              </div>
+              {signedOut && (
+                <p className="text-sm text-muted-foreground">
+                  Checks aren&apos;t saved.{" "}
+                  <Link to="/login" className="text-primary underline underline-offset-4">
+                    Sign in
+                  </Link>{" "}
+                  to keep a history.
+                </p>
+              )}
             </div>
           </form>
         </CardContent>
@@ -204,9 +217,9 @@ export default function Check() {
           onRetry={state.error.retryable ? () => void run(state.email) : undefined}
           retryDisabled={remaining > 0}
         >
-          {state.error.needsToken && (
+          {state.error.needsSignIn && (
             <Button variant="outline" size="sm" asChild>
-              <Link to="/settings">Open Settings</Link>
+              <Link to="/login">Sign in</Link>
             </Button>
           )}
         </ErrorState>

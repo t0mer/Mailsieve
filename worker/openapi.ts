@@ -49,7 +49,7 @@ const checkResponses = {
       message: "That doesn't look like a valid email address",
     },
   ),
-  "401": errorResponse("API_TOKEN is set and the bearer token is missing or wrong", {
+  "401": errorResponse("An Authorization header was sent but the bearer token is wrong", {
     code: "UNAUTHORIZED",
     message: "A valid bearer token is required",
   }),
@@ -80,6 +80,19 @@ const checkResponses = {
   }),
 };
 
+const historyUnauthorized = errorResponse("Neither a valid bearer token nor a session", {
+  code: "UNAUTHORIZED",
+  message: "Sign in or send a valid bearer token",
+});
+
+const historyRateLimited = checkResponses["429"];
+
+/** Session callers must send a same-origin Origin header on DELETE. */
+const historyForbidden = errorResponse("Cross-site request with the session cookie", {
+  code: "FORBIDDEN",
+  message: "Cross-site request refused",
+});
+
 /** OpenAPI 3.1 description of the Mailsieve API (served at /api/openapi.json). */
 export const openApiDocument = {
   openapi: "3.1.0",
@@ -91,14 +104,14 @@ export const openApiDocument = {
     license: { name: "Apache-2.0", identifier: "Apache-2.0" },
   },
   servers: [{ url: "/" }],
-  tags: [{ name: "check" }, { name: "meta" }],
+  tags: [{ name: "check" }, { name: "history" }, { name: "auth" }, { name: "meta" }],
   paths: {
     "/api/check": {
       get: {
         tags: ["check"],
         operationId: "checkEmailGet",
         summary: "Check one address",
-        security: [{}, { bearerAuth: [] }],
+        security: [{}, { bearerAuth: [] }, { cookieAuth: [] }],
         parameters: [
           {
             name: "email",
@@ -122,7 +135,7 @@ export const openApiDocument = {
         tags: ["check"],
         operationId: "checkEmailPost",
         summary: "Check one address (JSON body)",
-        security: [{}, { bearerAuth: [] }],
+        security: [{}, { bearerAuth: [] }, { cookieAuth: [] }],
         requestBody: {
           required: true,
           content: {
@@ -140,6 +153,155 @@ export const openApiDocument = {
           },
         },
         responses: checkResponses,
+      },
+    },
+    "/api/history": {
+      get: {
+        tags: ["history"],
+        operationId: "historyList",
+        summary:
+          "Saved checks, newest first (up to 1,000). Checks are saved when made with the API token or while signed in.",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        responses: {
+          "200": {
+            description: "History",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["entries"],
+                  properties: {
+                    entries: {
+                      type: "array",
+                      items: { $ref: "#/components/schemas/HistoryEntry" },
+                    },
+                  },
+                },
+                example: {
+                  entries: [
+                    { ...exampleResult, id: "6f1c0a52-3d0e-4a8e-9a57-1c2b9d6f0e11", source: "api" },
+                  ],
+                },
+              },
+            },
+          },
+          "401": historyUnauthorized,
+          "429": historyRateLimited,
+        },
+      },
+      delete: {
+        tags: ["history"],
+        operationId: "historyClear",
+        summary: "Delete every saved check",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        responses: {
+          "204": { description: "Cleared" },
+          "401": historyUnauthorized,
+          "403": historyForbidden,
+          "429": historyRateLimited,
+        },
+      },
+    },
+    "/api/history/{id}": {
+      delete: {
+        tags: ["history"],
+        operationId: "historyDelete",
+        summary: "Delete one saved check",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            description: "Entry id from GET /api/history",
+            schema: { type: "string", format: "uuid" },
+            example: "6f1c0a52-3d0e-4a8e-9a57-1c2b9d6f0e11",
+          },
+        ],
+        responses: {
+          "204": { description: "Deleted" },
+          "401": historyUnauthorized,
+          "403": historyForbidden,
+          "404": errorResponse("No entry with that id", {
+            code: "NOT_FOUND",
+            message: "No such history entry",
+          }),
+          "429": historyRateLimited,
+        },
+      },
+    },
+    "/api/auth/session": {
+      get: {
+        tags: ["auth"],
+        operationId: "authSession",
+        summary: "Whether this browser is signed in, and whether login is configured",
+        security: [{}, { cookieAuth: [] }],
+        responses: {
+          "200": {
+            description: "Session state",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/AuthSession" },
+                example: { authenticated: true, username: "admin", loginEnabled: true },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/auth/login": {
+      post: {
+        tags: ["auth"],
+        operationId: "authLogin",
+        summary:
+          "Sign in as the admin; sets the session cookie. Browser-only: the Origin header must be this site. Limited to 5 attempts per minute per IP.",
+        security: [],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["username", "password"],
+                properties: { username: { type: "string" }, password: { type: "string" } },
+              },
+            },
+          },
+        },
+        responses: {
+          "204": { description: "Signed in; Set-Cookie carries the session" },
+          "401": errorResponse("Wrong username or password", {
+            code: "UNAUTHORIZED",
+            message: "Wrong username or password",
+          }),
+          "403": errorResponse("Cross-site request", {
+            code: "FORBIDDEN",
+            message: "Cross-site request refused",
+          }),
+          "429": errorResponse("Too many attempts", {
+            code: "RATE_LIMITED",
+            message: "Too many requests — try again in 60 seconds",
+          }),
+          "503": errorResponse("ADMIN_USERNAME, ADMIN_PASSWORD or SESSION_SECRET is unset", {
+            code: "LOGIN_DISABLED",
+            message: "Login isn't configured on this server",
+          }),
+        },
+      },
+    },
+    "/api/auth/logout": {
+      post: {
+        tags: ["auth"],
+        operationId: "authLogout",
+        summary: "Sign out; clears the session cookie",
+        security: [],
+        responses: {
+          "204": { description: "Signed out" },
+          "403": errorResponse("Cross-site request", {
+            code: "FORBIDDEN",
+            message: "Cross-site request refused",
+          }),
+        },
       },
     },
     "/api/health": {
@@ -179,7 +341,14 @@ export const openApiDocument = {
       bearerAuth: {
         type: "http",
         scheme: "bearer",
-        description: "Required on /api/check only when the API_TOKEN secret is set",
+        description:
+          "The API_TOKEN secret. Optional on /api/check (authenticated checks are saved to history); a wrong token is always a 401.",
+      },
+      cookieAuth: {
+        type: "apiKey",
+        in: "cookie",
+        name: "__Host-mailsieve_session",
+        description: "Set by POST /api/auth/login (browser only)",
       },
     },
     schemas: {
@@ -245,6 +414,32 @@ export const openApiDocument = {
           },
         },
       },
+      HistoryEntry: {
+        allOf: [
+          { $ref: "#/components/schemas/CheckResult" },
+          {
+            type: "object",
+            required: ["id", "source"],
+            properties: {
+              id: { type: "string", format: "uuid" },
+              source: {
+                type: "string",
+                enum: ["web", "api"],
+                description: "web = signed-in dashboard, api = API-token caller",
+              },
+            },
+          },
+        ],
+      },
+      AuthSession: {
+        type: "object",
+        required: ["authenticated", "username", "loginEnabled"],
+        properties: {
+          authenticated: { type: "boolean" },
+          username: { type: ["string", "null"] },
+          loginEnabled: { type: "boolean" },
+        },
+      },
       Health: {
         type: "object",
         required: ["status", "version", "upstream"],
@@ -267,6 +462,7 @@ export const openApiDocument = {
                 enum: [
                   "INVALID_EMAIL",
                   "UNAUTHORIZED",
+                  "FORBIDDEN",
                   "RATE_LIMITED",
                   "NOT_FOUND",
                   "UPSTREAM_SECRET",
@@ -274,6 +470,7 @@ export const openApiDocument = {
                   "UPSTREAM_TIMEOUT",
                   "UNSUPPORTED_ADDRESS",
                   "INTERNAL",
+                  "LOGIN_DISABLED",
                 ],
               },
               message: { type: "string" },

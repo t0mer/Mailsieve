@@ -1,4 +1,4 @@
-import { Eye, EyeOff, RotateCcw, Save } from "lucide-react";
+import { LogOut, RotateCcw } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -9,6 +9,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { useSession } from "@/hooks/useSession";
+import { useSignOut } from "@/hooks/useSignOut";
 import { setThemeMode, useTheme } from "@/hooks/useTheme";
 import { resetLocalData } from "@/lib/reset";
 import { DEFAULT_SETTINGS, MIN_BULK_DELAY_MS, updateSettings, useSettings } from "@/lib/settings";
@@ -16,82 +18,32 @@ import { isStorageAvailable } from "@/lib/storage";
 
 const MAX_BULK_DELAY_MS = 60_000;
 
-function TokenCard() {
-  const settings = useSettings();
-  const [token, setToken] = useState(settings.apiToken);
-  const [visible, setVisible] = useState(false);
-  const ids = { token: useId(), help: useId() };
-  const saved = settings.apiToken !== "";
-
-  const save = (event: FormEvent) => {
-    event.preventDefault();
-    updateSettings({ apiToken: token.trim() });
-    setToken(token.trim());
-    toast.success(token.trim() ? "API token saved" : "API token removed");
-  };
-
+function AccountCard() {
+  const session = useSession();
+  const signOut = useSignOut();
+  const username = session.status === "ready" ? session.username : null;
   return (
     <Card className="rounded-2xl shadow-sm">
       <CardHeader>
         <CardTitle>
-          <h2>API access</h2>
+          <h2>Account</h2>
         </CardTitle>
         <CardDescription>
-          Only needed when this server sets an <code className="font-mono">API_TOKEN</code>. The
-          token is stored in this browser and sent as a bearer token on checks.
+          {username ? (
+            <>
+              Signed in as <span className="font-medium text-foreground">{username}</span>. Checks
+              you make while signed in are saved to History on the server.
+            </>
+          ) : (
+            "Checks you make while signed in are saved to History on the server."
+          )}
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={save} className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={ids.token}>API token</Label>
-            <div className="flex gap-2">
-              <Input
-                id={ids.token}
-                type={visible ? "text" : "password"}
-                autoComplete="off"
-                spellCheck={false}
-                value={token}
-                onChange={(event) => setToken(event.target.value)}
-                aria-describedby={ids.help}
-                className="h-10 flex-1 font-mono"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-lg"
-                className="size-10"
-                onClick={() => setVisible((v) => !v)}
-                aria-label={visible ? "Hide token" : "Show token"}
-                aria-pressed={visible}
-              >
-                {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-              </Button>
-            </div>
-            <p id={ids.help} className="text-xs text-muted-foreground">
-              {saved ? "A token is saved." : "No token saved."}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit">
-              <Save aria-hidden="true" />
-              Save token
-            </Button>
-            {saved && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  updateSettings({ apiToken: "" });
-                  setToken("");
-                  toast.success("API token removed");
-                }}
-              >
-                Remove token
-              </Button>
-            )}
-          </div>
-        </form>
+        <Button variant="outline" onClick={signOut}>
+          <LogOut aria-hidden="true" />
+          Sign out
+        </Button>
       </CardContent>
     </Card>
   );
@@ -222,7 +174,7 @@ export default function Settings() {
         />
       )}
       <div key={generation} className="flex flex-col gap-6">
-        <TokenCard />
+        <AccountCard />
         <AppearanceCard />
         <ChecksCard />
       </div>
@@ -232,8 +184,8 @@ export default function Settings() {
             <h2>Local data</h2>
           </CardTitle>
           <CardDescription>
-            Removes the saved token, history, theme and preferences from this browser. Nothing is
-            stored on the server.
+            Removes the theme and preferences saved in this browser. Your history on the server is
+            not affected; clear it on the History page.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -245,7 +197,7 @@ export default function Settings() {
               </Button>
             }
             title="Reset all local data?"
-            description="This deletes your check history, saved API token and preferences from this browser. It can't be undone."
+            description="This resets the theme and preferences in this browser. It can't be undone."
             confirmLabel="Reset everything"
             onConfirm={() => {
               resetLocalData();

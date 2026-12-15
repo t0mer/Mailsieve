@@ -3,6 +3,7 @@ import type { ApiErrorBody, ApiErrorCode } from "@shared/types";
 const STATUS: Record<ApiErrorCode, number> = {
   INVALID_EMAIL: 400,
   UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
   NOT_FOUND: 404,
   UNSUPPORTED_ADDRESS: 422,
   RATE_LIMITED: 429,
@@ -10,6 +11,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   UPSTREAM_SECRET: 502,
   UPSTREAM_ERROR: 502,
   UPSTREAM_TIMEOUT: 504,
+  LOGIN_DISABLED: 503,
 };
 
 /** An error that maps 1:1 to the API error envelope. */

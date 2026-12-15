@@ -1,7 +1,6 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { historyStore } from "@/hooks/useHistory";
 import { settingsStore } from "@/lib/settings";
 import { renderRoute, jsonResponse, makeResult, mockApi } from "./fixtures";
 
@@ -13,7 +12,6 @@ const textarea = () => screen.getByLabelText("Addresses");
 
 beforeEach(() => {
   settingsStore.reload();
-  historyStore.reload();
 });
 
 describe("Bulk view", () => {
@@ -42,7 +40,7 @@ describe("Bulk view", () => {
 
   it("runs, reports progress and shows results with verdict counts", async () => {
     vi.useFakeTimers();
-    settingsStore.set({ apiToken: "", bulkDelayMs: 250, defaultFresh: false });
+    settingsStore.set({ bulkDelayMs: 250, defaultFresh: false });
     mockApi({
       "/api/check": (url) => {
         const email = url.searchParams.get("email") ?? "";
@@ -78,13 +76,11 @@ describe("Bulk view", () => {
       "Undeliverable1",
     );
     expect(screen.getAllByRole("row")).toHaveLength(4);
-    // Bulk results don't flood History.
-    expect(historyStore.get()).toHaveLength(0);
   });
 
   it("filters and sorts results", async () => {
     vi.useFakeTimers();
-    settingsStore.set({ apiToken: "", bulkDelayMs: 250, defaultFresh: false });
+    settingsStore.set({ bulkDelayMs: 250, defaultFresh: false });
     mockApi({
       "/api/check": (url) => {
         const email = url.searchParams.get("email") ?? "";
@@ -143,7 +139,7 @@ describe("Bulk view", () => {
     expect(screen.getByText("Finished. Checked 1 of 1.")).toBeInTheDocument();
   });
 
-  it("shows an overall alert with a Settings link when the run aborts on auth", async () => {
+  it("shows an overall alert with a sign-in link when the run aborts on auth", async () => {
     vi.useFakeTimers();
     mockApi({
       "/api/check": () => jsonResponse({ error: { code: "UNAUTHORIZED", message: "x" } }, 401),
@@ -154,10 +150,7 @@ describe("Bulk view", () => {
     await act(() => vi.advanceTimersByTimeAsync(100));
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent("The run stopped");
-    expect(within(alert).getByRole("link", { name: "Open Settings" })).toHaveAttribute(
-      "href",
-      "/settings",
-    );
+    expect(within(alert).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
     // The row that hit 401 was never checked, so Resume retries it too.
     expect(screen.queryByText("Error")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Resume remaining 2" })).toBeInTheDocument();

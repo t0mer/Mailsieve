@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Route, Routes } from "react-router";
 import { AppShell } from "@/components/layout/AppShell";
+import { RequireAuth } from "@/components/RequireAuth";
 import { LoadingState } from "@/components/states/LoadingState";
 import Check from "@/routes/Check";
 
@@ -10,9 +11,19 @@ const History = lazy(() => import("@/routes/History"));
 const Api = lazy(() => import("@/routes/Api"));
 const Settings = lazy(() => import("@/routes/Settings"));
 const NotFound = lazy(() => import("@/routes/NotFound"));
+const Login = lazy(() => import("@/routes/Login"));
 
 function Page({ children }: { children: ReactNode }) {
   return <Suspense fallback={<LoadingState label="Loading page…" />}>{children}</Suspense>;
+}
+
+/** A page only a signed-in admin can see. */
+function Protected({ children }: { children: ReactNode }) {
+  return (
+    <RequireAuth>
+      <Page>{children}</Page>
+    </RequireAuth>
+  );
 }
 
 export function AppRoutes() {
@@ -23,32 +34,40 @@ export function AppRoutes() {
         <Route
           path="bulk"
           element={
-            <Page>
+            <Protected>
               <Bulk />
-            </Page>
+            </Protected>
           }
         />
         <Route
           path="history"
           element={
-            <Page>
+            <Protected>
               <History />
-            </Page>
+            </Protected>
           }
         />
         <Route
           path="api"
           element={
-            <Page>
+            <Protected>
               <Api />
-            </Page>
+            </Protected>
           }
         />
         <Route
           path="settings"
           element={
-            <Page>
+            <Protected>
               <Settings />
+            </Protected>
+          }
+        />
+        <Route
+          path="login"
+          element={
+            <Page>
+              <Login />
             </Page>
           }
         />

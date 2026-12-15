@@ -1,9 +1,8 @@
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { historyStore } from "@/hooks/useHistory";
 import { settingsStore } from "@/lib/settings";
-import { renderRoute, jsonResponse, makeResult, mockApi } from "./fixtures";
+import { renderRoute, jsonResponse, makeResult, mockApi, SIGNED_IN, SIGNED_OUT } from "./fixtures";
 
 function renderCheck() {
   return renderRoute("/");
@@ -13,7 +12,6 @@ const input = () => screen.getByLabelText("Email address");
 const submit = () => screen.getByRole("button", { name: "Check" });
 
 beforeEach(() => {
-  historyStore.reload();
   settingsStore.reload();
 });
 
@@ -102,8 +100,6 @@ describe("Check view", () => {
         .getByText(/Mailbox/)
         .closest("li"),
     ).toHaveAttribute("data-state", "pass");
-    expect(historyStore.get()).toHaveLength(1);
-    expect(historyStore.get()[0]?.email).toBe("postmaster@gmail.com");
   });
 
   it("trims the address and sends fresh=1 when bypassing the cache", async () => {
@@ -118,15 +114,15 @@ describe("Check view", () => {
     expect(String(call?.[0])).toBe("/api/check?email=postmaster%40gmail.com&fresh=1");
   });
 
-  it("sends the saved bearer token", async () => {
-    settingsStore.set({ apiToken: "secret-token", bulkDelayMs: 500, defaultFresh: false });
+  it("sends the session cookie same-origin and never a bearer token", async () => {
     const fetchSpy = mockApi({ "/api/check": () => jsonResponse(makeResult()) });
     const user = userEvent.setup();
     await renderCheck();
     await user.type(input(), "postmaster@gmail.com{Enter}");
     await screen.findByText("Mailbox exists");
     const call = fetchSpy.mock.calls.find(([url]) => String(url).startsWith("/api/check"));
-    expect(new Headers(call?.[1]?.headers).get("Authorization")).toBe("Bearer secret-token");
+    expect(call?.[1]?.credentials).toBe("same-origin");
+    expect(new Headers(call?.[1]?.headers).has("Authorization")).toBe(false);
   });
 
   it("re-runs the check from a did-you-mean suggestion", async () => {
@@ -170,10 +166,41 @@ describe("Check view", () => {
     expect(alert).toHaveTextContent(title);
     expect(alert).not.toHaveTextContent("internal detail");
     expect(within(alert).queryByRole("button", { name: "Try again" }) !== null).toBe(retryable);
-    expect(historyStore.get()).toHaveLength(0);
   });
 
-  it("points to Settings on UNAUTHORIZED", async () => {
+  it("re-reads the session when a signed-in check wasn't saved", async () => {
+    let signedIn = true;
+    mockApi({
+      "/api/auth/session": () => jsonResponse(signedIn ? SIGNED_IN : SIGNED_OUT),
+      "/api/check": () => {
+        signedIn = false; // e.g. signed out in another tab
+        return jsonResponse(makeResult(), 200, { "X-Mailsieve-Saved": "false" });
+      },
+    });
+    const user = userEvent.setup();
+    await renderCheck();
+    expect(screen.queryByText(/Checks aren.t saved/)).not.toBeInTheDocument();
+    await user.type(input(), "postmaster@gmail.com{Enter}");
+    expect(await screen.findByText(/Checks aren.t saved/)).toBeInTheDocument();
+  });
+
+  it("tells signed-out visitors that checks aren't saved", async () => {
+    mockApi({ "/api/auth/session": () => jsonResponse(SIGNED_OUT) });
+    await renderCheck();
+    expect(await screen.findByText(/Checks aren.t saved/)).toBeInTheDocument();
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/login",
+    );
+  });
+
+  it("has no not-saved hint when signed in", async () => {
+    mockApi({});
+    await renderCheck();
+    expect(screen.queryByText(/Checks aren.t saved/)).not.toBeInTheDocument();
+  });
+
+  it("points to sign-in on UNAUTHORIZED", async () => {
     mockApi({
       "/api/check": () => jsonResponse({ error: { code: "UNAUTHORIZED", message: "x" } }, 401),
     });
@@ -181,11 +208,8 @@ describe("Check view", () => {
     await renderCheck();
     await user.type(input(), "user@example.org{Enter}");
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("API token required");
-    expect(within(alert).getByRole("link", { name: "Open Settings" })).toHaveAttribute(
-      "href",
-      "/settings",
-    );
+    expect(alert).toHaveTextContent("Signed out");
+    expect(within(alert).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   });
 
   it("reports a network failure", async () => {

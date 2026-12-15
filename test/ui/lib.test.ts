@@ -1,12 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  addToHistory,
-  clearHistory,
-  HISTORY_LIMIT,
-  historyStore,
-  removeFromHistory,
-  sanitizeHistory,
-} from "@/hooks/useHistory";
+import { cleanupLegacyStorage } from "@/lib/legacy-storage";
 import { ApiError, apiRequest } from "@/lib/api";
 import { friendlyError } from "@/lib/error-copy";
 import { sanitizeSettings } from "@/lib/settings";
@@ -42,67 +35,37 @@ describe("stageOutcomes", () => {
   });
 });
 
-describe("history store", () => {
-  it("adds newest first, removes and clears", () => {
-    historyStore.reload();
-    const a = addToHistory(makeResult({ email: "a@example.org" }));
-    addToHistory(makeResult({ email: "b@example.org" }));
-    expect(historyStore.get().map((e) => e.email)).toEqual(["b@example.org", "a@example.org"]);
-    removeFromHistory(a.id);
-    expect(historyStore.get().map((e) => e.email)).toEqual(["b@example.org"]);
-    clearHistory();
-    expect(historyStore.get()).toEqual([]);
-    expect(localStorage.getItem("mailsieve-history")).toBe("[]");
+describe("cleanupLegacyStorage", () => {
+  it("drops the old browser history and the saved API token, keeping preferences", () => {
+    localStorage.setItem("mailsieve-history", JSON.stringify([{ id: "1" }]));
+    localStorage.setItem(
+      "mailsieve-settings",
+      JSON.stringify({ apiToken: "old-secret", bulkDelayMs: 900, defaultFresh: true }),
+    );
+    localStorage.setItem("mailsieve-theme", "dark");
+    cleanupLegacyStorage();
+    expect(localStorage.getItem("mailsieve-history")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("mailsieve-settings") ?? "null")).toEqual({
+      bulkDelayMs: 900,
+      defaultFresh: true,
+    });
+    expect(localStorage.getItem("mailsieve-theme")).toBe("dark");
   });
 
-  it(`caps at ${HISTORY_LIMIT} entries, dropping the oldest`, () => {
-    const many = Array.from({ length: HISTORY_LIMIT }, (_, i) => ({
-      ...makeResult({ email: `u${i}@example.org` }),
-      id: String(i),
-    }));
-    localStorage.setItem("mailsieve-history", JSON.stringify(many));
-    historyStore.reload();
-    addToHistory(makeResult({ email: "new@example.org" }));
-    const entries = historyStore.get();
-    expect(entries).toHaveLength(HISTORY_LIMIT);
-    expect(entries[0]?.email).toBe("new@example.org");
-    expect(entries.at(-1)?.email).toBe(`u${HISTORY_LIMIT - 2}@example.org`);
-  });
-
-  it("drops entries without a string reason or a valid score", () => {
-    const noReason: Record<string, unknown> = { ...makeResult(), id: "a" };
-    delete noReason.reason;
-    expect(sanitizeHistory([noReason, { ...makeResult(), id: "b", score: "high" }])).toEqual([]);
-    expect(sanitizeHistory([{ ...makeResult(), id: "c", score: null }])).toHaveLength(1);
-    expect(sanitizeHistory([{ ...makeResult(), id: "d", checkedAs: { x: 1 } }])).toEqual([]);
-    expect(
-      sanitizeHistory([{ ...makeResult(), id: "e", checkedAs: "postmaster@gmail.com" }]),
-    ).toHaveLength(1);
-  });
-
-  it("drops corrupt entries and survives invalid JSON", () => {
-    expect(
-      sanitizeHistory([
-        { id: "1" },
-        null,
-        "x",
-        { ...makeResult(), id: "ok" },
-        { ...makeResult(), id: "v", verdict: "evil" },
-      ]),
-    ).toHaveLength(1);
-    expect(sanitizeHistory({ not: "an array" })).toEqual([]);
-    localStorage.setItem("mailsieve-history", "{broken");
-    historyStore.reload();
-    expect(historyStore.get()).toEqual([]);
+  it("leaves current settings and broken JSON alone", () => {
+    localStorage.setItem("mailsieve-settings", JSON.stringify({ bulkDelayMs: 600 }));
+    cleanupLegacyStorage();
+    expect(localStorage.getItem("mailsieve-settings")).toBe(JSON.stringify({ bulkDelayMs: 600 }));
+    localStorage.setItem("mailsieve-settings", "{broken");
+    expect(() => cleanupLegacyStorage()).not.toThrow();
   });
 });
 
 describe("sanitizeSettings", () => {
   it("applies defaults and enforces the minimum bulk delay", () => {
-    expect(sanitizeSettings(null)).toEqual({ apiToken: "", bulkDelayMs: 500, defaultFresh: false });
+    expect(sanitizeSettings(null)).toEqual({ bulkDelayMs: 500, defaultFresh: false });
     expect(sanitizeSettings({ bulkDelayMs: 10 }).bulkDelayMs).toBe(250);
     expect(sanitizeSettings({ bulkDelayMs: "fast", apiToken: 5, defaultFresh: "yes" })).toEqual({
-      apiToken: "",
       bulkDelayMs: 500,
       defaultFresh: false,
     });

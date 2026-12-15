@@ -31,19 +31,38 @@ export interface CheckResult {
   raw: Record<string, unknown>;
 }
 
+/** Where a saved check came from: the signed-in dashboard, or an API-token caller. */
+export type HistorySource = "web" | "api";
+
+/** A saved check (GET /api/history). */
+export interface HistoryEntry extends CheckResult {
+  id: string;
+  source: HistorySource;
+}
+
 export type ApiErrorCode =
   | "INVALID_EMAIL"
   | "UNAUTHORIZED"
+  | "FORBIDDEN"
   | "RATE_LIMITED"
   | "NOT_FOUND"
   | "UPSTREAM_SECRET"
   | "UPSTREAM_ERROR"
   | "UPSTREAM_TIMEOUT"
   | "UNSUPPORTED_ADDRESS"
-  | "INTERNAL";
+  | "INTERNAL"
+  | "LOGIN_DISABLED";
 
 export interface ApiErrorBody {
   error: { code: ApiErrorCode; message: string };
+}
+
+/** GET /api/auth/session */
+export interface AuthSession {
+  authenticated: boolean;
+  username: string | null;
+  /** False when the admin secrets aren't set, so nobody can sign in. */
+  loginEnabled: boolean;
 }
 
 export interface HealthResponse {

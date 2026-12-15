@@ -1,12 +1,14 @@
 import { Hono } from "hono";
 import type { CheckResult } from "@shared/types";
 import type { AppContext, AppEnv } from "../app";
-import { requireBearer } from "../lib/auth";
+import { identifyCaller } from "../lib/auth";
 import { readCachedResult, writeCachedResult } from "../lib/cache";
 import { cacheTtl, secretTtl } from "../lib/config";
+import { saveCheck } from "../lib/history";
 import { ApiError } from "../lib/errors";
 import { maskEmail } from "../lib/log";
 import { enforceRateLimit } from "../lib/ratelimit";
+import { readJsonObject } from "../lib/request";
 import { assertSupported, toCheckResult } from "../lib/result";
 import { parseEmail, parseFresh, stripSubaddress } from "../lib/validate";
 import { mailboxlayer } from "../upstream/mailboxlayer";
@@ -22,8 +24,13 @@ export async function runCheck(
   const ttl = cacheTtl(c.env);
   // Upstream is asked about the base mailbox; the caller still sees their own spelling.
   const target = stripSubaddress(email);
-  const respond = (result: CheckResult): CheckResult =>
-    target === email ? { ...result, email } : { ...result, email, checkedAs: target };
+  const respond = async (result: CheckResult): Promise<CheckResult> => {
+    const out: CheckResult =
+      target === email ? { ...result, email } : { ...result, email, checkedAs: target };
+    // Tells the dashboard whether this check reached History (a stale session doesn't).
+    c.header("X-Mailsieve-Saved", (await remember(c, out)) ? "true" : "false");
+    return out;
+  };
 
   if (ttl > 0 && !fresh) {
     const hit = await readCachedResult(target);
@@ -45,15 +52,26 @@ export async function runCheck(
   return respond(result);
 }
 
-async function readJsonBody(c: AppContext): Promise<Record<string, unknown>> {
+/**
+ * Saves a successful check for signed-in and API-token callers and returns
+ * whether it was saved; anonymous checks are not kept. Awaited (not waitUntil) so a History reload right after
+ * the response already sees the entry. A failed save never fails the check.
+ */
+async function remember(c: AppContext, result: CheckResult): Promise<boolean> {
+  const caller = c.get("caller");
+  if (caller !== "session" && caller !== "token") return false;
   try {
-    const body: unknown = await c.req.json();
-    if (typeof body === "object" && body !== null && !Array.isArray(body)) {
-      return body as Record<string, unknown>;
-    }
-  } catch {
-    // fall through
+    await saveCheck(c.env.HISTORY_DB, result, caller === "token" ? "api" : "web");
+    return true;
+  } catch (err) {
+    c.get("log").warn("history save failed", { error: String(err) });
+    return false;
   }
+}
+
+async function readJsonBody(c: AppContext): Promise<Record<string, unknown>> {
+  const body = await readJsonObject(c);
+  if (body) return body;
   throw new ApiError("INVALID_EMAIL", 'Request body must be JSON like { "email": "…" }');
 }
 
@@ -62,7 +80,7 @@ export const checkRoutes = new Hono<AppEnv>()
   .use(async (c, next) => {
     if (c.req.method === "OPTIONS") return next();
     await enforceRateLimit(c.env.RATE_LIMITER, c.req.header("CF-Connecting-IP") ?? "unknown");
-    requireBearer(c.req.header("Authorization"), c.env.API_TOKEN);
+    c.set("caller", await identifyCaller(c));
     await next();
   })
   // Reached only when CORS is off (the CORS middleware answers preflights).

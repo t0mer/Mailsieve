@@ -1,16 +1,18 @@
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { renderRoute } from "./fixtures";
+import { renderRoute, SIGNED_IN } from "./fixtures";
 import { installMatchMedia } from "./media";
 
+/** Every request gets the health body, except the session check (signed in). */
 function mockHealth(body: unknown, ok = true) {
-  return vi.spyOn(globalThis, "fetch").mockImplementation(
-    async () =>
-      new Response(JSON.stringify(body), {
-        status: ok ? 200 : 500,
-        headers: { "Content-Type": "application/json" },
-      }),
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+    String(input) === "/api/auth/session"
+      ? new Response(JSON.stringify(SIGNED_IN), { headers: { "Content-Type": "application/json" } })
+      : new Response(JSON.stringify(body), {
+          status: ok ? 200 : 500,
+          headers: { "Content-Type": "application/json" },
+        }),
   );
 }
 
@@ -87,9 +89,11 @@ describe("AppShell", () => {
     const fetchSpy = mockHealth(healthy);
     await renderAt("/");
     await screen.findByText("Upstream reachable");
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const healthCalls = () =>
+      fetchSpy.mock.calls.filter(([url]) => String(url) === "/api/health").length;
+    expect(healthCalls()).toBe(1);
     await act(() => vi.advanceTimersByTimeAsync(60_000));
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(healthCalls()).toBe(2);
   });
 
   it("persists the desktop sidebar collapse state", async () => {

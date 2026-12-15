@@ -11,14 +11,15 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { addToHistory, type HistoryEntry } from "@/hooks/useHistory";
+import type { HistoryEntry } from "@/hooks/useHistory";
 import { checkEmail, isAbortError } from "@/lib/api";
 import { friendlyError } from "@/lib/error-copy";
 
 interface HistoryDetailSheetProps {
   entry: HistoryEntry | null;
   onClose: () => void;
-  onSelect: (entry: HistoryEntry) => void;
+  /** Called after a successful re-check; resolves to whether History gained a new entry. */
+  onRechecked: (email: string) => Promise<boolean>;
   onDelete: (entry: HistoryEntry) => void;
   /** Element to focus on close (the row that opened the sheet). Radix only restores to its own Trigger. */
   returnFocusTo: () => HTMLElement | null;
@@ -27,7 +28,7 @@ interface HistoryDetailSheetProps {
 export function HistoryDetailSheet({
   entry,
   onClose,
-  onSelect,
+  onRechecked,
   onDelete,
   returnFocusTo,
 }: HistoryDetailSheetProps) {
@@ -42,9 +43,10 @@ export function HistoryDetailSheet({
     controllerRef.current = controller;
     setChecking(true);
     try {
-      const result = await checkEmail(email, { fresh: true, signal: controller.signal });
-      onSelect(addToHistory(result));
-      toast.success("Re-checked and added to history");
+      await checkEmail(email, { fresh: true, signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (await onRechecked(email)) toast.success("Re-checked and added to history");
+      else toast.warning("Re-checked, but the result wasn't saved to history");
     } catch (error) {
       if (!isAbortError(error)) toast.error(friendlyError(error).message);
     } finally {
