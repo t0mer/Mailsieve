@@ -7,7 +7,7 @@ Mailsieve checks whether an email address really exists. Every address passes th
 
 It runs as a single **Cloudflare Worker** that serves both the JSON API and a React dashboard. The Worker talks to [mailboxlayer](https://mailboxlayer.com/) on the server side, so the browser never contacts mailboxlayer directly.
 
-The **Check** page is open to everyone. **Bulk**, **History**, **API** and **Settings** are behind a single admin login. API calls need an API token, which the admin generates in **Settings**. Checks made while signed in, and API calls made with a token, are saved to a server-side history in Cloudflare D1. Signed-out checks are never saved.
+The **Check** page is open to everyone. **Bulk**, **History**, **API** and **Settings** are behind a single admin login. API calls need an API token, which the admin generates in **Settings**. Checks made while signed in, and API calls made with a token, are saved to a server-side history in Cloudflare D1. Signed-out checks are never saved. A usage dashboard shows which token (integration) calls the API most, and how its calls go over time.
 
 ![Check view](assets/screenshots/check-light.png)
 
@@ -42,6 +42,7 @@ The **Check** page is open to everyone. **Bulk**, **History**, **API** and **Set
 - **History:** stored on the server in Cloudflare D1, up to 1,000 entries (the oldest are dropped). It holds checks made while signed in (marked **Web**) and API checks made with a token (marked **API**). You can search it, filter it by verdict, re-check an entry, delete entries, clear it and export the list.
 - **API tokens:** generate named tokens in **Settings**, each shown once and stored only as a SHA-256 hash. The list shows each token's first characters, when it was created and when it was last used, and any token can be revoked on its own.
 - **API page:** renders the live OpenAPI document with copy-ready `curl` snippets for the current origin.
+- **API usage:** a **Usage** tab on the API page shows every call made with an API token: totals, success rate, errors and cache hits; calls over time stacked by token; a ranking of tokens by calls; and a breakdown of outcomes (success or error code). Filter by range (24 hours, 7, 30 or 90 days, or custom dates), by token and by call type (checks, History calls or all). Filters are kept in the URL, so a view can be bookmarked. Revoked tokens stay listed under their name for their past calls.
 - **Settings:** API tokens, theme, bulk pacing, a "bypass cache by default" option, sign out, and a reset for the preferences stored in this browser.
 - **Server-side features:**
   - result caching through the Cache API
@@ -86,6 +87,12 @@ The **Check** page is open to everyone. **Bulk**, **History**, **API** and **Set
 | Light                                           | Dark                                          |
 | ----------------------------------------------- | --------------------------------------------- |
 | ![API, light](assets/screenshots/api-light.png) | ![API, dark](assets/screenshots/api-dark.png) |
+
+### API usage
+
+| Light                                                   | Dark                                                  |
+| ------------------------------------------------------- | ----------------------------------------------------- |
+| ![API usage, light](assets/screenshots/usage-light.png) | ![API usage, dark](assets/screenshots/usage-dark.png) |
 
 ### Settings
 
@@ -171,19 +178,19 @@ You can also set the secrets under **Workers & Pages → mailsieve → Settings 
 
 Variables live under `vars` in [`wrangler.jsonc`](wrangler.jsonc). Secrets are set with `wrangler secret put` (or in `.dev.vars` for local development) and never go in the config file.
 
-| Name                  | Kind    | Default             | Description                                                                                                                                                                                                                                                                                                    |
-| --------------------- | ------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SECRET_TTL_SECONDS`  | var     | `30`                | How long each isolate reuses the mailboxlayer homepage secret.                                                                                                                                                                                                                                                 |
-| `CACHE_TTL_SECONDS`   | var     | `86400`             | Result cache lifetime in seconds. `0` disables caching.                                                                                                                                                                                                                                                        |
-| `ALLOWED_ORIGINS`     | var     | `""`                | Comma-separated origins allowed to call the API cross-origin (CORS, including preflight). Empty means same-origin only.                                                                                                                                                                                        |
-| `LOG_LEVEL`           | var     | `info`              | `debug`, `info`, `warn` or `error`.                                                                                                                                                                                                                                                                            |
-| `ADMIN_USERNAME`      | secret  | unset               | Admin username. Sign-in is disabled until `ADMIN_USERNAME`, `ADMIN_PASSWORD` and `SESSION_SECRET` are all set.                                                                                                                                                                                                 |
-| `ADMIN_PASSWORD`      | secret  | unset               | Admin password. Changing it signs out every session.                                                                                                                                                                                                                                                           |
-| `SESSION_SECRET`      | secret  | unset               | Key that signs session cookies. Use a long random value. Changing it signs out every session.                                                                                                                                                                                                                  |
-| `SESSION_TTL_SECONDS` | var     | `604800`            | How long a sign-in lasts (7 days).                                                                                                                                                                                                                                                                             |
-| `HISTORY_DB`          | binding | `mailsieve-history` | D1 database that stores history and the hashed API tokens. Created automatically on deploy.                                                                                                                                                                                                                    |
-| `LOGIN_LIMITER`       | binding | 5 requests / 60 s   | Per-IP limit on sign-in attempts.                                                                                                                                                                                                                                                                              |
-| `RATE_LIMITER`        | binding | 30 requests / 60 s  | Per-IP limit on `/api/check` (and, in separate buckets, on `/api/history` and `/api/tokens`), set under `ratelimits[0].simple` in `wrangler.jsonc`. `period` must be `10` or `60`. If you change it, also change `RATE_LIMIT_PERIOD_SECONDS` in `worker/lib/ratelimit.ts`, which sets the `Retry-After` value. |
+| Name                  | Kind    | Default             | Description                                                                                                                                                                                                                                                                                                                  |
+| --------------------- | ------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SECRET_TTL_SECONDS`  | var     | `30`                | How long each isolate reuses the mailboxlayer homepage secret.                                                                                                                                                                                                                                                               |
+| `CACHE_TTL_SECONDS`   | var     | `86400`             | Result cache lifetime in seconds. `0` disables caching.                                                                                                                                                                                                                                                                      |
+| `ALLOWED_ORIGINS`     | var     | `""`                | Comma-separated origins allowed to call the API cross-origin (CORS, including preflight). Empty means same-origin only.                                                                                                                                                                                                      |
+| `LOG_LEVEL`           | var     | `info`              | `debug`, `info`, `warn` or `error`.                                                                                                                                                                                                                                                                                          |
+| `ADMIN_USERNAME`      | secret  | unset               | Admin username. Sign-in is disabled until `ADMIN_USERNAME`, `ADMIN_PASSWORD` and `SESSION_SECRET` are all set.                                                                                                                                                                                                               |
+| `ADMIN_PASSWORD`      | secret  | unset               | Admin password. Changing it signs out every session.                                                                                                                                                                                                                                                                         |
+| `SESSION_SECRET`      | secret  | unset               | Key that signs session cookies. Use a long random value. Changing it signs out every session.                                                                                                                                                                                                                                |
+| `SESSION_TTL_SECONDS` | var     | `604800`            | How long a sign-in lasts (7 days).                                                                                                                                                                                                                                                                                           |
+| `HISTORY_DB`          | binding | `mailsieve-history` | D1 database that stores history and the hashed API tokens. Created automatically on deploy.                                                                                                                                                                                                                                  |
+| `LOGIN_LIMITER`       | binding | 5 requests / 60 s   | Per-IP limit on sign-in attempts.                                                                                                                                                                                                                                                                                            |
+| `RATE_LIMITER`        | binding | 30 requests / 60 s  | Per-IP limit on `/api/check` (and, in separate buckets, on `/api/history`, `/api/tokens` and `/api/usage`), set under `ratelimits[0].simple` in `wrangler.jsonc`. `period` must be `10` or `60`. If you change it, also change `RATE_LIMIT_PERIOD_SECONDS` in `worker/lib/ratelimit.ts`, which sets the `Retry-After` value. |
 
 Observability is enabled, so logs appear in the Cloudflare dashboard. Each log line is JSON with `level`, `msg` and `requestId`. Depending on the event, it may also include a masked address (`j***@example.com`), the upstream latency and the cache hit or miss.
 
@@ -191,21 +198,22 @@ Observability is enabled, so logs appear in the Cloudflare dashboard. Each log l
 
 Open the dashboard's **API** page for the full reference with ready-to-run `curl` commands, or fetch the OpenAPI 3.1 document from `/api/openapi.json`.
 
-| Method   | Path                           | Description                                                                                                                   |
-| -------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/api/check?email=…[&fresh=1]` | Check one address. Needs an API token. `fresh=1` skips the cache read; the fresh result is still written to the cache.        |
-| `POST`   | `/api/check`                   | Same as the GET version, with the body `{ "email": "…", "fresh": true }`.                                                     |
-| `GET`    | `/api/health`                  | `{ "status": "ok", "version": "…", "upstream": "reachable" \| "unreachable" }`. The upstream probe result is cached for 60 s. |
-| `GET`    | `/api/openapi.json`            | OpenAPI 3.1 document.                                                                                                         |
-| `GET`    | `/api/history`                 | Saved checks, newest first. Needs the session cookie or an API token.                                                         |
-| `DELETE` | `/api/history/{id}`            | Delete one saved check. Needs the session cookie or an API token.                                                             |
-| `DELETE` | `/api/history`                 | Delete every saved check. Needs the session cookie or an API token.                                                           |
-| `GET`    | `/api/auth/session`            | `{ "authenticated": …, "username": …, "loginEnabled": … }`. Used by the dashboard.                                            |
-| `POST`   | `/api/auth/login`              | `{ "username": "…", "password": "…" }`. Sets the session cookie. Same-origin only.                                            |
-| `POST`   | `/api/auth/logout`             | Clears the session cookie. Same-origin only.                                                                                  |
-| `GET`    | `/api/tokens`                  | API tokens (name, first characters, dates). Session cookie only; used by Settings.                                            |
-| `POST`   | `/api/tokens`                  | `{ "name": "…" }`. Returns the new token once. Session cookie only, same-origin only.                                         |
-| `DELETE` | `/api/tokens/{id}`             | Revokes a token. Session cookie only, same-origin only.                                                                       |
+| Method   | Path                                | Description                                                                                                                                                              |
+| -------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET`    | `/api/check?email=…[&fresh=1]`      | Check one address. Needs an API token. `fresh=1` skips the cache read; the fresh result is still written to the cache.                                                   |
+| `POST`   | `/api/check`                        | Same as the GET version, with the body `{ "email": "…", "fresh": true }`.                                                                                                |
+| `GET`    | `/api/health`                       | `{ "status": "ok", "version": "…", "upstream": "reachable" \| "unreachable" }`. The upstream probe result is cached for 60 s.                                            |
+| `GET`    | `/api/openapi.json`                 | OpenAPI 3.1 document.                                                                                                                                                    |
+| `GET`    | `/api/history`                      | Saved checks, newest first. Needs the session cookie or an API token.                                                                                                    |
+| `DELETE` | `/api/history/{id}`                 | Delete one saved check. Needs the session cookie or an API token.                                                                                                        |
+| `DELETE` | `/api/history`                      | Delete every saved check. Needs the session cookie or an API token.                                                                                                      |
+| `GET`    | `/api/auth/session`                 | `{ "authenticated": …, "username": …, "loginEnabled": … }`. Used by the dashboard.                                                                                       |
+| `POST`   | `/api/auth/login`                   | `{ "username": "…", "password": "…" }`. Sets the session cookie. Same-origin only.                                                                                       |
+| `POST`   | `/api/auth/logout`                  | Clears the session cookie. Same-origin only.                                                                                                                             |
+| `GET`    | `/api/usage?from=…&to=…[&tokens=…]` | API-token usage in a range of up to 90 days: hourly UTC buckets and outcome counts per token, plus every token to filter by. Session cookie only; used by the Usage tab. |
+| `GET`    | `/api/tokens`                       | API tokens (name, first characters, dates). Session cookie only; used by Settings.                                                                                       |
+| `POST`   | `/api/tokens`                       | `{ "name": "…" }`. Returns the new token once. Session cookie only, same-origin only.                                                                                    |
+| `DELETE` | `/api/tokens/{id}`                  | Revokes a token. Session cookie only, same-origin only.                                                                                                                  |
 
 ```bash
 curl "https://<your-worker>/api/check?email=someone@example.com" \
@@ -243,7 +251,7 @@ Errors always use one envelope: `{ "error": { "code": "…", "message": "…" } 
 | Code                  | HTTP | When                                                                                     |
 | --------------------- | ---- | ---------------------------------------------------------------------------------------- |
 | `INVALID_EMAIL`       | 400  | Missing, longer than 254 characters, not a valid address, or a malformed POST body.      |
-| `INVALID_REQUEST`     | 400  | A bad token name, or the limit of 20 API tokens is reached.                              |
+| `INVALID_REQUEST`     | 400  | A bad token name, the limit of 20 API tokens is reached, or a bad usage range.           |
 | `UNAUTHORIZED`        | 401  | No API token, a wrong or revoked one, wrong sign-in details, or no session where needed. |
 | `FORBIDDEN`           | 403  | A sign-in, sign-out, history or token change with the session cookie from another site.  |
 | `NOT_FOUND`           | 404  | Unknown `/api/*` path.                                                                   |
@@ -269,6 +277,8 @@ Errors always use one envelope: `{ "error": { "code": "…", "message": "…" } 
   - A token is admin-equivalent for history: whoever holds it can read, delete and clear all saved checks, including those made in the dashboard. Give each integration its own token and revoke any you no longer use.
 - **Signed-out checks:** `/api/check` without a token or session is answered only when the browser marks the request as coming from Mailsieve's own page (`Sec-Fetch-Site: same-origin`), so the public Check page keeps working. Browsers set this header themselves and page scripts can't change it, but a non-browser client can fake it. It keeps casual API use off the token-less path and is not an authentication check; the per-IP rate limit still applies.
 - **Privacy:** history stores the full addresses and the upstream response in D1. Clear it from the History page or with `DELETE /api/history`.
+- **Usage records:** each call made with a valid API token (to `/api/check` or `/api/history`) adds one row with the token's id, the time, the endpoint, the outcome (`ok` or the error code) and, for checks, the verdict and whether the cache answered. No address is stored. Rows are deleted after 90 days. Calls with a wrong or revoked token, and calls the rate limit refused, are not recorded: there is no valid token to attribute them to. Only the signed-in admin can read usage.
+- **Revoked tokens:** revoking marks a token as revoked instead of deleting it, so its name still labels its past calls. A revoked token stops working at once, no longer counts toward the limit of 20, and keeps only its SHA-256 hash.
 - **Rate limiting:** the limit runs before the auth check, so token guessing is throttled too.
 - **Security headers:** every response carries:
   - a strict Content Security Policy: scripts from `'self'` only, no inline scripts, `frame-ancestors 'none'`
@@ -287,6 +297,7 @@ Errors always use one envelope: `{ "error": { "code": "…", "message": "…" } 
 - **Upstream dependency:** results depend entirely on mailboxlayer's demo endpoint. If it changes or goes down, checks fail with `UPSTREAM_*` errors and the health dot turns amber ("Upstream unreachable").
 - **Caching needs a custom domain:** the [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) doesn't persist on `*.workers.dev` subdomains, so result caching only takes effect on a custom domain or route.
 - **Mailsieve does no SMTP probing of its own.** Outbound port 25 is blocked on Workers.
+- **D1 writes on the free plan:** the free Workers plan allows 100,000 D1 rows written per day. A check made with an API token writes about four to five rows (the History entry, the usage row and their indexes), so one integration running at the full rate limit for most of a day can reach the cap. When it does, History saves and usage records fail until the next day; checks themselves keep working. The Workers Paid plan raises the limit to 50 million rows a month.
 
 ## Development
 
@@ -312,13 +323,13 @@ Put local secrets in `.dev.vars`, which is gitignored: `ADMIN_USERNAME`, `ADMIN_
 ```
 shared/types.ts            Types shared by the Worker and the UI (CheckResult, error codes, …)
 worker/index.ts            Hono app: middleware, /api routes, static-asset fallback
-worker/routes/             check, health, auth (login/logout/session), history, tokens
+worker/routes/             check, health, auth (login/logout/session), history, tokens, usage
 worker/upstream/           mailboxlayer.ts (secret, md5, retry) behind a Provider interface
-worker/lib/                verdict, cache, rate limit, auth, session, db (D1 schema), history, tokens, validation, errors, logging, headers
+worker/lib/                verdict, cache, rate limit, auth, session, db (D1 schema), history, tokens, usage, validation, errors, logging, headers
 worker/openapi.ts          OpenAPI 3.1 document
 src/routes/                Check, Login, Bulk, History, Api, Settings views (non-landing views lazy-loaded)
-src/components/            Layout shell, result card, sieve loader, bulk widgets, shadcn/ui primitives
-src/hooks/ src/lib/        Session, theme, history, API tokens, bulk runner, health, API client, parsing, export
+src/components/            Layout shell, result card, sieve loader, bulk widgets, usage dashboard, shadcn/ui primitives
+src/hooks/ src/lib/        Session, theme, history, API tokens, usage, bulk runner, health, API client, parsing, export
 public/                    _headers, theme-init.js (pre-paint theme), favicon
 test/worker/ test/ui/      Vitest suites and sanitized upstream fixtures
 ```
