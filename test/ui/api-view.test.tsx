@@ -1,0 +1,113 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it } from "vitest";
+import { buildCurl, parseSpec, shellQuote } from "@/lib/openapi";
+import { settingsStore } from "@/lib/settings";
+import { openApiDocument } from "../../worker/openapi";
+import { renderRoute, jsonResponse, mockApi } from "./fixtures";
+
+function renderApi() {
+  return renderRoute("/api");
+}
+
+const region = (name: string | RegExp) => screen.getByRole("region", { name });
+
+beforeEach(() => settingsStore.reload());
+
+describe("API view", () => {
+  it("shows a loading state, then every endpoint from the live document", async () => {
+    let release: () => void = () => {};
+    mockApi({
+      "/api/openapi.json": () =>
+        new Promise<Response>((r) => (release = () => r(jsonResponse(openApiDocument)))),
+    });
+    await renderApi();
+    expect(screen.getByText("Loading the API description…")).toBeInTheDocument();
+    release();
+    expect(await screen.findByRole("heading", { name: "Mailsieve API" })).toBeInTheDocument();
+    for (const path of ["/api/check", "/api/health", "/api/openapi.json"]) {
+      expect(screen.getAllByText(path, { selector: "code" }).length).toBeGreaterThan(0);
+    }
+    expect(screen.getAllByText("GET").length).toBe(3);
+    expect(screen.getAllByText("POST").length).toBe(1);
+    expect(screen.getAllByText("Bearer token if configured")).toHaveLength(2);
+  });
+
+  it("builds curl snippets for the current origin", async () => {
+    mockApi({ "/api/openapi.json": () => jsonResponse(openApiDocument) });
+    await renderApi();
+    await screen.findByRole("heading", { name: "Mailsieve API" });
+    expect(region("curl for GET /api/check")).toHaveTextContent(
+      `curl -sS '${window.location.origin}/api/check?email=postmaster%40gmail.com'`,
+    );
+    const post = region("curl for POST /api/check").textContent ?? "";
+    expect(post).toContain("-X POST");
+    expect(post).toContain(`-d '{"email":"postmaster@gmail.com","fresh":false}'`);
+    expect(post).not.toContain("Authorization");
+  });
+
+  it("adds the bearer header via an env var, never the token itself", async () => {
+    settingsStore.set({ apiToken: "super-secret-token", bulkDelayMs: 500, defaultFresh: false });
+    mockApi({ "/api/openapi.json": () => jsonResponse(openApiDocument) });
+    await renderApi();
+    await screen.findByRole("heading", { name: "Mailsieve API" });
+    expect(region("curl for GET /api/check")).toHaveTextContent(
+      "Authorization: Bearer $MAILSIEVE_TOKEN",
+    );
+    expect(region("curl for GET /api/health")).not.toHaveTextContent("Authorization");
+    expect(document.body).not.toHaveTextContent("super-secret-token");
+  });
+
+  it("shows example request and response bodies", async () => {
+    mockApi({ "/api/openapi.json": () => jsonResponse(openApiDocument) });
+    await renderApi();
+    await screen.findByRole("heading", { name: "Mailsieve API" });
+    expect(region("POST /api/check request body")).toHaveTextContent('"fresh": false');
+    expect(region("GET /api/check example response")).toHaveTextContent('"verdict": "deliverable"');
+  });
+
+  it("shows an error state with retry", async () => {
+    let fail = true;
+    mockApi({
+      "/api/openapi.json": () =>
+        fail
+          ? jsonResponse({ error: { code: "INTERNAL", message: "x" } }, 500)
+          : jsonResponse(openApiDocument),
+    });
+    const user = userEvent.setup();
+    await renderApi();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load the API description");
+    fail = false;
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Mailsieve API" })).toBeInTheDocument();
+  });
+
+  it("treats a non-OpenAPI response as an error", async () => {
+    mockApi({ "/api/openapi.json": () => jsonResponse({ hello: "world" }) });
+    await renderApi();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the API description");
+  });
+});
+
+describe("openapi helpers", () => {
+  it("shell-quotes single quotes safely", async () => {
+    expect(shellQuote("it's")).toBe(`'it'\\''s'`);
+    expect(shellQuote("$(rm -rf /)")).toBe("'$(rm -rf /)'");
+  });
+
+  it("parses operations, parameters and bearer security", async () => {
+    const spec = parseSpec(openApiDocument);
+    const get = spec.operations.find((op) => op.method === "GET" && op.path === "/api/check");
+    expect(get?.bearer).toBe(true);
+    expect(get?.parameters.map((p) => [p.name, p.required])).toEqual([
+      ["email", true],
+      ["fresh", false],
+    ]);
+    const health = spec.operations.find((op) => op.path === "/api/health");
+    expect(health?.bearer).toBe(false);
+    expect(health && buildCurl(health, "https://x.test", true)).toBe(
+      "curl -sS 'https://x.test/api/health'",
+    );
+  });
+});

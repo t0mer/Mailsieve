@@ -1,0 +1,8 @@
+# style-src allows 'unsafe-inline' because sonner and Radix's scroll lock inject <style> tags at
+# runtime. Scripts stay strictly 'self' (no inline or eval), which is the XSS-relevant control.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  X-Frame-Options: DENY

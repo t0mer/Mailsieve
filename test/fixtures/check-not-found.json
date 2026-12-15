@@ -1,0 +1,21 @@
+{
+  "email": "zq8x7k2m4v9@gmail.com",
+  "did_you_mean": "",
+  "user": "zq8x7k2m4v9",
+  "domain": "gmail.com",
+  "format_valid": true,
+  "mx_found": true,
+  "smtp_check": false,
+  "catch_all": true,
+  "role": false,
+  "disposable": false,
+  "free": true,
+  "score": 0.48,
+  "status": "undeliverable",
+  "sub_status": "mailbox_not_found",
+  "reason": "The mail server reported that this mailbox does not exist.",
+  "confidence": 0.95,
+  "mx_provider": "google",
+  "normalized_email": "zq8x7k2m4v9@gmail.com",
+  "billable": true
+}

@@ -1,0 +1,8 @@
+dist
+.wrangler
+coverage
+scans
+package-lock.json
+worker/worker-configuration.d.ts
+CLAUDE.md
+test/fixtures/*.html

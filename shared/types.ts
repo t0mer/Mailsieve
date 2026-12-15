@@ -1,0 +1,64 @@
+/** Types shared between the Worker API and the React UI. */
+
+export type Verdict = "deliverable" | "undeliverable" | "risky" | "invalid" | "unknown";
+
+export interface CheckResult {
+  email: string;
+  verdict: Verdict;
+  /** Human-readable explanation, e.g. "Mailbox exists". */
+  reason: string;
+  /** 0..1 confidence score from upstream. */
+  score: number | null;
+  didYouMean: string | null;
+  checks: {
+    formatValid: boolean;
+    mxFound: boolean;
+    smtpCheck: boolean;
+    catchAll: boolean | null;
+    role: boolean;
+    disposable: boolean;
+    free: boolean;
+  };
+  user: string;
+  domain: string;
+  cached: boolean;
+  /** ISO-8601 timestamp of the upstream check. */
+  checkedAt: string;
+  /** Untouched upstream payload. */
+  raw: Record<string, unknown>;
+}
+
+export type ApiErrorCode =
+  | "INVALID_EMAIL"
+  | "UNAUTHORIZED"
+  | "RATE_LIMITED"
+  | "NOT_FOUND"
+  | "UPSTREAM_SECRET"
+  | "UPSTREAM_ERROR"
+  | "UPSTREAM_TIMEOUT"
+  | "UNSUPPORTED_ADDRESS"
+  | "INTERNAL";
+
+export interface ApiErrorBody {
+  error: { code: ApiErrorCode; message: string };
+}
+
+export interface HealthResponse {
+  status: "ok";
+  version: string;
+  upstream: "reachable" | "unreachable";
+}
+
+/** Maximum length of an address accepted by the API (RFC 5321 path limit). */
+export const MAX_EMAIL_LENGTH = 254;
+
+/**
+ * RFC-5322-lite: one `@`, non-empty local part without spaces, and a dotted
+ * domain whose labels are alphanumeric/hyphen (IDN allowed via \p{L}).
+ */
+export const EMAIL_PATTERN =
+  /^[^\s@]+@(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.)+[\p{L}]{2,63}$/u;
+
+export function isValidEmail(value: string): boolean {
+  return value.length > 0 && value.length <= MAX_EMAIL_LENGTH && EMAIL_PATTERN.test(value);
+}

@@ -1,0 +1,21 @@
+{
+  "email": "test@mailinator.com",
+  "did_you_mean": "",
+  "user": "test",
+  "domain": "mailinator.com",
+  "format_valid": true,
+  "mx_found": true,
+  "smtp_check": true,
+  "catch_all": false,
+  "role": false,
+  "disposable": true,
+  "free": true,
+  "score": 0.16,
+  "status": "risky",
+  "sub_status": "disposable",
+  "reason": "The address belongs to a disposable email provider.",
+  "confidence": 0.9,
+  "mx_provider": "other",
+  "normalized_email": "test@mailinator.com",
+  "billable": true
+}
