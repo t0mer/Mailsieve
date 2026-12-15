@@ -29,14 +29,18 @@ import {
 export default function UsageView() {
   const [params, setParams] = useSearchParams();
   const filters = parseFilters(params);
-  const filtersKey = filtersToParams(filters).toString();
+  // Only the range needs the server: token and call-type filters work on the loaded report.
+  const { range: preset, from: fromDay, to: toDay } = filters;
   const [attempt, setAttempt] = useState(0);
 
   // Presets end "now": resolve once per filter change (or retry), not on every render.
   const resolved = useMemo(() => {
     void attempt; // a retry re-reads the clock
-    return resolveRange(parseFilters(new URLSearchParams(filtersKey)), new Date());
-  }, [filtersKey, attempt]);
+    return resolveRange(
+      { range: preset, from: fromDay, to: toDay, tokens: null, kind: "check" },
+      new Date(),
+    );
+  }, [preset, fromDay, toDay, attempt]);
   // Preset ranges end "now", so they refresh every minute like the app's other live data.
   const isPreset = filters.range !== "custom";
   useEffect(() => {

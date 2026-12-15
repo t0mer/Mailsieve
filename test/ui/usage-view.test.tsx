@@ -221,6 +221,9 @@ describe("API usage tab", () => {
     expect(within(tile("Calls")).getByText("2")).toBeInTheDocument();
     const ranking = screen.getByRole("table", { name: "Calls by token" });
     expect(within(ranking).queryByText("CRM sync")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "All calls" }));
+    // Token and call-type filters work on the loaded report: no new request.
+    expect(usageRequests).toHaveLength(1);
   });
 
   it("offers the chart as a table", async () => {
