@@ -101,3 +101,8 @@ export const EMAIL_PATTERN =
 export function isValidEmail(value: string): boolean {
   return value.length > 0 && value.length <= MAX_EMAIL_LENGTH && EMAIL_PATTERN.test(value);
 }
+
+/** Which API an API-token call used. */
+export type UsageEndpoint = "check" | "history";
+/** How an API-token call ended: "ok" or the error code it returned. */
+export type UsageOutcome = "ok" | ApiErrorCode;

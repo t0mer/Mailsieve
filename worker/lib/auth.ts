@@ -38,6 +38,7 @@ export async function identifyCaller(c: AppContext): Promise<Caller> {
         ),
       );
     }
+    c.set("tokenId", found.id);
     return "token";
   }
   return (await hasSession(c)) ? "session" : "anonymous";

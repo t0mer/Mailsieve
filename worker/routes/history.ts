@@ -5,11 +5,13 @@ import { ApiError } from "../lib/errors";
 import { clearHistory, deleteEntry, listHistory } from "../lib/history";
 import { enforceRateLimit } from "../lib/ratelimit";
 import { requireSameOrigin } from "../lib/request";
+import { trackUsage } from "../lib/usage";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const ID_PATTERN = /^[0-9a-f-]{36}$/;
 
 export const historyRoutes = new Hono<AppEnv>()
+  .use(trackUsage("history"))
   // Rate limit first so bearer-token guessing is throttled here too. History has its
   // own bucket per IP, so a Bulk run's checks can't lock the admin out of it.
   .use(async (c, next) => {
