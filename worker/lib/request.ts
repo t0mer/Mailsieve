@@ -15,6 +15,16 @@ export async function readJsonObject(c: AppContext): Promise<Record<string, unkn
 }
 
 /**
+ * True when the browser says the request comes from this site's own page.
+ * Browsers set Sec-Fetch-Site themselves and page scripts can't change it;
+ * non-browser clients can, so this only keeps casual API use off the
+ * public, token-less path. It is not an authentication check.
+ */
+export function isSameOriginBrowser(c: AppContext): boolean {
+  return c.req.header("Sec-Fetch-Site") === "same-origin";
+}
+
+/**
  * CSRF guard for cookie-authenticated changes: the browser's `Origin` must be
  * this site. Matching the Host header too keeps the Vite dev proxy working.
  */

@@ -69,6 +69,19 @@ describe("saving checks", () => {
     expect(entries[0]?.id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it("a signed-in session needs no Sec-Fetch-Site header", async () => {
+    const email = uniqueEmail();
+    mockUpstream({ check: () => asUpstream(email, deliverable) });
+    const res = await call(
+      `/api/check?email=${email}`,
+      ADMIN,
+      { headers: { Cookie: cookie } },
+      { browser: false },
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Mailsieve-Saved")).toBe("true");
+  });
+
   it("does not save anonymous checks", async () => {
     const email = uniqueEmail();
     mockUpstream({ check: () => asUpstream(email, deliverable) });

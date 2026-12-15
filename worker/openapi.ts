@@ -49,9 +49,9 @@ const checkResponses = {
       message: "That doesn't look like a valid email address",
     },
   ),
-  "401": errorResponse("An Authorization header was sent but the bearer token is wrong", {
+  "401": errorResponse("No API token was sent, or the token is wrong or revoked", {
     code: "UNAUTHORIZED",
-    message: "A valid bearer token is required",
+    message: "An API token is required",
   }),
   "422": errorResponse(
     "Upstream can't verify this address: it echoed a different address or flagged a locally valid address as invalid. (A +tag after the first character is stripped before the check; see checkedAs.)",
@@ -130,7 +130,9 @@ export const openApiDocument = {
         tags: ["check"],
         operationId: "checkEmailGet",
         summary: "Check one address",
-        security: [{}, { bearerAuth: [] }, { cookieAuth: [] }],
+        description:
+          "Needs an API token (or the dashboard session). Checks made with a token are saved to History as `api`.",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
         parameters: [
           {
             name: "email",
@@ -154,7 +156,9 @@ export const openApiDocument = {
         tags: ["check"],
         operationId: "checkEmailPost",
         summary: "Check one address (JSON body)",
-        security: [{}, { bearerAuth: [] }, { cookieAuth: [] }],
+        description:
+          "Needs an API token (or the dashboard session). Checks made with a token are saved to History as `api`.",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
         requestBody: {
           required: true,
           content: {

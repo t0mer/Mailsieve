@@ -1,14 +1,14 @@
 import { Hono } from "hono";
 import type { CheckResult } from "@shared/types";
 import type { AppContext, AppEnv } from "../app";
-import { identifyCaller } from "../lib/auth";
+import { identifyCaller, unauthorized } from "../lib/auth";
 import { readCachedResult, writeCachedResult } from "../lib/cache";
 import { cacheTtl, secretTtl } from "../lib/config";
 import { saveCheck } from "../lib/history";
 import { ApiError } from "../lib/errors";
 import { maskEmail } from "../lib/log";
 import { enforceRateLimit } from "../lib/ratelimit";
-import { readJsonObject } from "../lib/request";
+import { isSameOriginBrowser, readJsonObject } from "../lib/request";
 import { assertSupported, toCheckResult } from "../lib/result";
 import { parseEmail, parseFresh, stripSubaddress } from "../lib/validate";
 import { mailboxlayer } from "../upstream/mailboxlayer";
@@ -80,7 +80,12 @@ export const checkRoutes = new Hono<AppEnv>()
   .use(async (c, next) => {
     if (c.req.method === "OPTIONS") return next();
     await enforceRateLimit(c.env.RATE_LIMITER, c.req.header("CF-Connecting-IP") ?? "unknown");
-    c.set("caller", await identifyCaller(c));
+    const caller = await identifyCaller(c);
+    // API clients need a token; only the dashboard's own Check page may check signed out.
+    if (caller === "anonymous" && !isSameOriginBrowser(c)) {
+      throw unauthorized("An API token is required");
+    }
+    c.set("caller", caller);
     await next();
   })
   // Reached only when CORS is off (the CORS middleware answers preflights).

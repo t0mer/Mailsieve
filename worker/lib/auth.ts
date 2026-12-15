@@ -15,7 +15,7 @@ export function digestEqual(a: string, b: string): boolean {
 /** Who made the request: a signed-in admin, an API-token holder, or nobody. */
 export type Caller = "session" | "token" | "anonymous";
 
-const unauthorized = (message: string) =>
+export const unauthorized = (message: string) =>
   new ApiError("UNAUTHORIZED", message, { "WWW-Authenticate": 'Bearer realm="mailsieve"' });
 
 /**

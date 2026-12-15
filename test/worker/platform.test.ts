@@ -121,10 +121,45 @@ describe("auth", () => {
     token = (await createToken(env.HISTORY_DB, "platform tests")).token;
   });
 
-  it("anonymous calls are answered without a token", async () => {
+  it("the dashboard's own page can check without a token", async () => {
     const email = uniqueEmail();
     mockUpstream({ check: () => asUpstream(email, deliverable) });
-    expect((await call(`/api/check?email=${email}`)).status).toBe(200);
+    const res = await call(`/api/check?email=${email}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Mailsieve-Saved")).toBe("false");
+  });
+
+  it.each([[undefined], ["cross-site"], ["same-site"], ["none"], ["SAME-ORIGIN"]])(
+    "401 without a token when Sec-Fetch-Site is %s",
+    async (site) => {
+      const { calls } = mockUpstream({ check: () => json(deliverable) });
+      const headers: Record<string, string> = site ? { "Sec-Fetch-Site": site } : {};
+      for (const init of [
+        { headers },
+        {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ email: "a@b.co" }),
+        },
+      ]) {
+        const path = init.method ? "/api/check" : "/api/check?email=a@b.co";
+        const res = await call(path, {}, init, { browser: false });
+        expect(res.status).toBe(401);
+        const body = await res.json<ApiErrorBody>();
+        expect(body.error).toEqual({ code: "UNAUTHORIZED", message: "An API token is required" });
+        expect(res.headers.get("WWW-Authenticate")).toMatch(/^Bearer/);
+      }
+      expect(calls.check).toHaveLength(0);
+    },
+  );
+
+  it("an API client with a token needs no browser headers", async () => {
+    const email = uniqueEmail();
+    mockUpstream({ check: () => asUpstream(email, deliverable) });
+    const headers = { Authorization: `Bearer ${token}` };
+    const res = await call(`/api/check?email=${email}`, {}, { headers }, { browser: false });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Mailsieve-Saved")).toBe("true");
   });
 
   it.each(["Bearer wrong", "Basic dGVzdA==", "Bearer ms_made-up-token", "TOKEN+x"])(
