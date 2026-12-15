@@ -45,7 +45,7 @@ export function UsageByToken({
   return (
     <section
       aria-labelledby="usage-tokens-title"
-      className="rounded-2xl border bg-card p-4 shadow-sm"
+      className="min-w-0 rounded-2xl border bg-card p-4 shadow-sm"
     >
       <h2 id="usage-tokens-title" className="font-semibold">
         By token

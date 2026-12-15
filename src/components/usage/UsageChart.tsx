@@ -65,7 +65,7 @@ export function UsageChart({ rows, tokens, colors, granularity }: Props) {
   return (
     <section
       aria-labelledby="usage-chart-title"
-      className="rounded-2xl border bg-card p-4 shadow-sm"
+      className="min-w-0 rounded-2xl border bg-card p-4 shadow-sm"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
@@ -130,7 +130,7 @@ export function UsageChart({ rows, tokens, colors, granularity }: Props) {
               <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} />
               <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={40} />
               <ChartTooltip content={<ChartTooltipContent />} />
-              {series.length > 1 && <ChartLegend content={<ChartLegendContent />} />}
+              {series.length > 1 && <ChartLegend content={<ChartLegendContent className="flex-wrap gap-y-1" />} />}
               {series.map((s, i) => (
                 <Bar
                   key={s.key}
