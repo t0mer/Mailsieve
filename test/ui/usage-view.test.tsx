@@ -120,6 +120,8 @@ describe("API usage tab", () => {
       "aria-current",
       "page",
     );
+    // The page title covers both tabs.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^API$/);
   });
 
   it("shows tiles, the ranking and outcomes for checks by default", async () => {
