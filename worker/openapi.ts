@@ -80,6 +80,11 @@ const checkResponses = {
   }),
 };
 
+const historyUnauthorized = errorResponse("Neither a valid bearer token nor a session", {
+  code: "UNAUTHORIZED",
+  message: "Sign in or send a valid bearer token",
+});
+
 /** OpenAPI 3.1 description of the Mailsieve API (served at /api/openapi.json). */
 export const openApiDocument = {
   openapi: "3.1.0",
@@ -91,7 +96,7 @@ export const openApiDocument = {
     license: { name: "Apache-2.0", identifier: "Apache-2.0" },
   },
   servers: [{ url: "/" }],
-  tags: [{ name: "check" }, { name: "auth" }, { name: "meta" }],
+  tags: [{ name: "check" }, { name: "history" }, { name: "auth" }, { name: "meta" }],
   paths: {
     "/api/check": {
       get: {
@@ -140,6 +145,73 @@ export const openApiDocument = {
           },
         },
         responses: checkResponses,
+      },
+    },
+    "/api/history": {
+      get: {
+        tags: ["history"],
+        operationId: "historyList",
+        summary:
+          "Saved checks, newest first (up to 1,000). Checks are saved when made with the API token or while signed in.",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        responses: {
+          "200": {
+            description: "History",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["entries"],
+                  properties: {
+                    entries: {
+                      type: "array",
+                      items: { $ref: "#/components/schemas/HistoryEntry" },
+                    },
+                  },
+                },
+                example: {
+                  entries: [
+                    { ...exampleResult, id: "6f1c0a52-3d0e-4a8e-9a57-1c2b9d6f0e11", source: "api" },
+                  ],
+                },
+              },
+            },
+          },
+          "401": historyUnauthorized,
+        },
+      },
+      delete: {
+        tags: ["history"],
+        operationId: "historyClear",
+        summary: "Delete every saved check",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        responses: { "204": { description: "Cleared" }, "401": historyUnauthorized },
+      },
+    },
+    "/api/history/{id}": {
+      delete: {
+        tags: ["history"],
+        operationId: "historyDelete",
+        summary: "Delete one saved check",
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            description: "Entry id from GET /api/history",
+            schema: { type: "string", format: "uuid" },
+            example: "6f1c0a52-3d0e-4a8e-9a57-1c2b9d6f0e11",
+          },
+        ],
+        responses: {
+          "204": { description: "Deleted" },
+          "401": historyUnauthorized,
+          "404": errorResponse("No entry with that id", {
+            code: "NOT_FOUND",
+            message: "No such history entry",
+          }),
+        },
       },
     },
     "/api/auth/session": {
@@ -325,6 +397,23 @@ export const openApiDocument = {
             description: "Untouched upstream payload",
           },
         },
+      },
+      HistoryEntry: {
+        allOf: [
+          { $ref: "#/components/schemas/CheckResult" },
+          {
+            type: "object",
+            required: ["id", "source"],
+            properties: {
+              id: { type: "string", format: "uuid" },
+              source: {
+                type: "string",
+                enum: ["web", "api"],
+                description: "web = signed-in dashboard, api = API-token caller",
+              },
+            },
+          },
+        ],
       },
       AuthSession: {
         type: "object",

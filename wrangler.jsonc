@@ -11,6 +11,9 @@
     "run_worker_first": ["/api/*"],
   },
   "observability": { "enabled": true },
+  // Saved checks for the signed-in admin and API-token callers. No database_id:
+  // `wrangler deploy` creates the database on first deploy and reuses it after.
+  "d1_databases": [{ "binding": "HISTORY_DB", "database_name": "mailsieve-history" }],
   "vars": {
     "SECRET_TTL_SECONDS": "30",
     "CACHE_TTL_SECONDS": "86400",

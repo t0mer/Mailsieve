@@ -23,8 +23,10 @@ export interface ApiOperation {
   parameters: ApiParameter[];
   requestExample: unknown;
   responses: ApiResponse[];
-  /** Accepts a bearer token (required only when the server sets API_TOKEN). */
+  /** Accepts a bearer token. */
   bearer: boolean;
+  /** The token is required (no anonymous `{}` entry in `security`). */
+  tokenRequired: boolean;
 }
 
 export interface ApiSpec {
@@ -91,6 +93,9 @@ export function parseSpec(raw: unknown): ApiSpec {
           example: jsonExample(obj(r).content),
         })),
         bearer: arr(op.security).some((s) => "bearerAuth" in obj(s)),
+        tokenRequired:
+          arr(op.security).length > 0 &&
+          !arr(op.security).some((s) => Object.keys(obj(s)).length === 0),
       });
     }
   }
@@ -113,7 +118,13 @@ export function shellQuote(value: string): string {
  * The token is referenced as $MAILSIEVE_TOKEN so it's never shown on screen.
  */
 export function buildCurl(op: ApiOperation, origin: string, withToken: boolean): string {
-  const url = new URL(op.path, origin);
+  let path = op.path;
+  for (const param of op.parameters) {
+    if (param.in === "path" && param.example !== undefined) {
+      path = path.replace(`{${param.name}}`, encodeURIComponent(String(param.example)));
+    }
+  }
+  const url = new URL(path, origin);
   for (const param of op.parameters) {
     if (param.in === "query" && param.required && param.example !== undefined) {
       url.searchParams.set(param.name, String(param.example));

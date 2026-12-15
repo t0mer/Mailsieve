@@ -3,6 +3,7 @@ export interface Env {
   ASSETS: Fetcher;
   RATE_LIMITER: RateLimit;
   LOGIN_LIMITER: RateLimit;
+  HISTORY_DB: D1Database;
   SECRET_TTL_SECONDS?: string;
   CACHE_TTL_SECONDS?: string;
   ALLOWED_ORIGINS?: string;

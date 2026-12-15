@@ -10,6 +10,7 @@ import { openApiDocument } from "./openapi";
 import { authRoutes } from "./routes/auth";
 import { checkRoutes } from "./routes/check";
 import { healthRoutes } from "./routes/health";
+import { historyRoutes } from "./routes/history";
 
 const app = new Hono<AppEnv>();
 
@@ -27,7 +28,7 @@ app.use("/api/*", async (c, next) => {
   if (origins.length === 0) return next();
   return cors({
     origin: (origin) => (origins.includes(origin) ? origin : null),
-    allowMethods: ["GET", "POST", "OPTIONS"],
+    allowMethods: ["GET", "POST", "DELETE", "OPTIONS"],
     allowHeaders: ["Authorization", "Content-Type"],
     exposeHeaders: ["Retry-After"],
     maxAge: 600,
@@ -37,6 +38,7 @@ app.use("/api/*", async (c, next) => {
 app.route("/api/health", healthRoutes);
 app.route("/api/check", checkRoutes);
 app.route("/api/auth", authRoutes);
+app.route("/api/history", historyRoutes);
 app.get("/api/openapi.json", (c) => c.json(openApiDocument));
 
 app.all("/api/*", () => {

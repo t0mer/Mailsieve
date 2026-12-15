@@ -16,6 +16,7 @@ type SpecState = { status: "loading" } | { status: "error" } | { status: "ready"
 const METHOD_STYLE: Record<string, string> = {
   GET: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300",
   POST: "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300",
+  DELETE: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
 };
 
 /** Renders `backtick` spans from spec descriptions as <code>; everything else stays plain text. */
@@ -59,7 +60,7 @@ function Operation({ op, hasToken }: { op: ApiOperation; hasToken: boolean }) {
           {op.bearer ? (
             <Badge variant="outline" className="gap-1">
               <KeyRound aria-hidden="true" />
-              Bearer token if configured
+              {op.tokenRequired ? "Bearer token required" : "Optional bearer token"}
             </Badge>
           ) : (
             <Badge variant="outline" className="gap-1">

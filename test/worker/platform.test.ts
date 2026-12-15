@@ -310,6 +310,8 @@ describe("/api/openapi.json", () => {
         "/api/auth/session",
         "/api/auth/login",
         "/api/auth/logout",
+        "/api/history",
+        "/api/history/{id}",
       ].sort(),
     );
   });
