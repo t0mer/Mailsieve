@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.22.0"
   },
   "scripts": {
     "dev": "concurrently -k -n worker,vite -c blue,magenta \"wrangler dev --port 8787\" \"vite\"",
