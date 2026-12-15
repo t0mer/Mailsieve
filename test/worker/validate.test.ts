@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../worker/lib/errors";
 import { maskEmail } from "../../worker/lib/log";
-import { parseEmail, parseFresh } from "../../worker/lib/validate";
+import { parseEmail, parseFresh, stripSubaddress } from "../../worker/lib/validate";
 
 describe("parseEmail", () => {
   it.each(["a@b.co", "  John.Doe+tag@Example.com  ", "x=y%z@example.org", "üser@bücher.de"])(
@@ -52,5 +52,21 @@ describe("maskEmail", () => {
   it("masks the local part", () => {
     expect(maskEmail("john.doe@example.com")).toBe("j***@example.com");
     expect(maskEmail("garbage")).toBe("***");
+  });
+});
+
+describe("stripSubaddress", () => {
+  it.each([
+    ["name+tag@example.com", "name@example.com"],
+    ["Name+a+b@Example.com", "Name@Example.com"],
+    ["name+@example.com", "name@example.com"],
+    ["name@example.com", "name@example.com"],
+    ["+tag@example.com", "+tag@example.com"],
+    ['"a+b"@example.com', '"a+b"@example.com'],
+    ['a"+x@example.com', 'a"+x@example.com'],
+    ["a.+tag@example.com", "a.+tag@example.com"],
+    ["a@sub+domain.example.com", "a@sub+domain.example.com"],
+  ])("%s → %s", (input, expected) => {
+    expect(stripSubaddress(input)).toBe(expected);
   });
 });

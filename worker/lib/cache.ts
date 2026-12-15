@@ -27,8 +27,8 @@ export async function readCachedResult(email: string): Promise<CheckResult | nul
 }
 
 /**
- * Stores a successful result under the address the client asked for (upstream
- * may echo a normalized form). No-op when `ttl` is 0.
+ * Stores a successful result under the address that was checked (the base
+ * address, without any `+tag`). No-op when `ttl` is 0.
  */
 export async function writeCachedResult(
   email: string,
