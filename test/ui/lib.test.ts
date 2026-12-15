@@ -74,6 +74,10 @@ describe("history store", () => {
     delete noReason.reason;
     expect(sanitizeHistory([noReason, { ...makeResult(), id: "b", score: "high" }])).toEqual([]);
     expect(sanitizeHistory([{ ...makeResult(), id: "c", score: null }])).toHaveLength(1);
+    expect(sanitizeHistory([{ ...makeResult(), id: "d", checkedAs: { x: 1 } }])).toEqual([]);
+    expect(
+      sanitizeHistory([{ ...makeResult(), id: "e", checkedAs: "postmaster@gmail.com" }]),
+    ).toHaveLength(1);
   });
 
   it("drops corrupt entries and survives invalid JSON", () => {

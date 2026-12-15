@@ -6,18 +6,15 @@ const bool = (v: unknown): boolean => v === true;
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 /**
- * Upstream mangles some valid addresses (it strips the local part before `+`).
- * When it echoes a different address, or rejects the syntax of an address that
- * passed our own validation, its verdict is about the wrong mailbox.
+ * Upstream mangles some valid addresses (`+` tags are stripped before this is
+ * called). When it echoes a different address, or rejects the syntax of an
+ * address that passed our own validation, its verdict is about the wrong mailbox.
  */
 export function assertSupported(requested: string, raw: Record<string, unknown>): void {
   const echoed = str(raw.email);
   const mismatch = echoed !== "" && echoed.toLowerCase() !== requested.toLowerCase();
   if (mismatch || raw.format_valid === false) {
-    throw new UpstreamError(
-      "UNSUPPORTED",
-      "The upstream checker can't verify this address form (for example, + sub-addressing)",
-    );
+    throw new UpstreamError("UNSUPPORTED", "The upstream checker can't verify this address form");
   }
 }
 

@@ -68,6 +68,32 @@ describe("/api/check verdicts from real upstream fixtures", () => {
   });
 });
 
+describe("/api/check +tag addresses", () => {
+  it("checks the base address and reports it as checkedAs", async () => {
+    const { calls } = mockUpstream({ check: () => json(deliverable) });
+    const res = await get(`/api/check?email=${encodeURIComponent("Postmaster+news@gmail.com")}`);
+    expect(res.status).toBe(200);
+    const body = await res.json<CheckResult>();
+    expect(calls.check[0]?.searchParams.get("email_address")).toBe("Postmaster@gmail.com");
+    expect(body.email).toBe("Postmaster+news@gmail.com");
+    expect(body.checkedAs).toBe("Postmaster@gmail.com");
+    expect(body.verdict).toBe("deliverable");
+  });
+
+  it("leaves a leading + alone (still 422 when upstream mangles it)", async () => {
+    const { calls } = mockUpstream({ check: () => json(plus) });
+    const res = await get(`/api/check?email=${encodeURIComponent("+tag@gmail.com")}`);
+    await expectError(res, 422, "UNSUPPORTED_ADDRESS");
+    expect(calls.check[0]?.searchParams.get("email_address")).toBe("+tag@gmail.com");
+  });
+
+  it("omits checkedAs when nothing was stripped", async () => {
+    mockUpstream({ check: () => json(deliverable) });
+    const body = await (await get("/api/check?email=postmaster@gmail.com")).json<CheckResult>();
+    expect(body).not.toHaveProperty("checkedAs");
+  });
+});
+
 describe("/api/check errors", () => {
   it.each(["", "?email=", "?email=not-an-email", `?email=${"a".repeat(250)}@b.com`])(
     "400 INVALID_EMAIL for %s",
@@ -82,10 +108,13 @@ describe("/api/check errors", () => {
     await expectError(await post("{nope"), 400, "INVALID_EMAIL");
   });
 
-  it("422 UNSUPPORTED_ADDRESS when upstream mangles a + address", async () => {
+  it("422 UNSUPPORTED_ADDRESS when upstream echoes a different address", async () => {
     mockUpstream({ check: () => json(plus) });
-    const res = await get(`/api/check?email=${encodeURIComponent("zq8x7k2m4v9+tag@gmail.com")}`);
-    await expectError(res, 422, "UNSUPPORTED_ADDRESS");
+    await expectError(
+      await get("/api/check?email=zq8x7k2m4v9@gmail.com"),
+      422,
+      "UNSUPPORTED_ADDRESS",
+    );
   });
 
   it("400 INVALID_EMAIL when upstream reports a format error", async () => {

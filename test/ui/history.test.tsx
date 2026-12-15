@@ -283,7 +283,7 @@ describe("CSV export", () => {
   it("writes a header and one line per result", async () => {
     const csv = toCsv([makeResult()]);
     const [header, row] = csv.split("\r\n");
-    expect(header?.startsWith("email,verdict,reason,score")).toBe(true);
-    expect(row?.startsWith("postmaster@gmail.com,deliverable,Mailbox exists,0.48")).toBe(true);
+    expect(header?.startsWith("email,checked_as,verdict,reason,score")).toBe(true);
+    expect(row?.startsWith("postmaster@gmail.com,,deliverable,Mailbox exists,0.48")).toBe(true);
   });
 });

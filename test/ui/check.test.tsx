@@ -34,6 +34,31 @@ describe("Check view", () => {
     expect(input()).toHaveAttribute("inputmode", "email");
   });
 
+  it("shows which base address was checked for a +tag address", async () => {
+    mockApi({
+      "/api/check": () =>
+        jsonResponse(
+          makeResult({ email: "postmaster+news@gmail.com", checkedAs: "postmaster@gmail.com" }),
+        ),
+    });
+    const user = userEvent.setup();
+    await renderCheck();
+    await user.type(input(), "postmaster+news@gmail.com{Enter}");
+    expect(await screen.findByText(/Checked as/)).toHaveTextContent(
+      /Checked as postmaster@gmail\.com\. The \+tag was removed.*not all of them/,
+    );
+    expect(screen.getByText("postmaster+news@gmail.com")).toBeInTheDocument();
+  });
+
+  it("has no checked-as note for a plain address", async () => {
+    mockApi({ "/api/check": () => jsonResponse(makeResult()) });
+    const user = userEvent.setup();
+    await renderCheck();
+    await user.type(input(), "postmaster@gmail.com{Enter}");
+    await screen.findByText("Mailbox exists");
+    expect(screen.queryByText(/Checked as/)).not.toBeInTheDocument();
+  });
+
   it("validates client-side and links the error to the input", async () => {
     const fetchSpy = mockApi({});
     const user = userEvent.setup();

@@ -203,6 +203,11 @@ export function BulkResults({ items }: { items: BulkItem[] }) {
                   </TableCell>
                   <TableCell className="max-w-0 truncate font-mono" title={item.email}>
                     {item.email}
+                    {item.result?.checkedAs && (
+                      <span className="block truncate font-sans text-xs text-muted-foreground">
+                        Checked as {item.result.checkedAs}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell className="whitespace-normal">
                     <StatusCell item={item} />
@@ -223,6 +228,11 @@ export function BulkResults({ items }: { items: BulkItem[] }) {
               <Card size="sm" className="rounded-2xl shadow-sm">
                 <CardContent className="flex flex-col gap-2">
                   <p className="font-mono text-sm break-all">{item.email}</p>
+                  {item.result?.checkedAs && (
+                    <p className="text-xs break-all text-muted-foreground">
+                      Checked as {item.result.checkedAs}
+                    </p>
+                  )}
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <StatusCell item={item} />
                     {item.result && <span>Score {formatScore(item.result.score)}</span>}

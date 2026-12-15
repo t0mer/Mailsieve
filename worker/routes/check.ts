@@ -8,7 +8,7 @@ import { ApiError } from "../lib/errors";
 import { maskEmail } from "../lib/log";
 import { enforceRateLimit } from "../lib/ratelimit";
 import { assertSupported, toCheckResult } from "../lib/result";
-import { parseEmail, parseFresh } from "../lib/validate";
+import { parseEmail, parseFresh, stripSubaddress } from "../lib/validate";
 import { mailboxlayer } from "../upstream/mailboxlayer";
 import type { Provider } from "../upstream/provider";
 
@@ -20,26 +20,29 @@ export async function runCheck(
 ): Promise<CheckResult> {
   const log = c.get("log");
   const ttl = cacheTtl(c.env);
+  // Upstream is asked about the base mailbox; the caller still sees their own spelling.
+  const target = stripSubaddress(email);
+  const respond = (result: CheckResult): CheckResult =>
+    target === email ? { ...result, email } : { ...result, email, checkedAs: target };
 
   if (ttl > 0 && !fresh) {
-    const hit = await readCachedResult(email);
-    log.info("cache", { email: maskEmail(email), cache: hit ? "hit" : "miss" });
-    // Echo the caller's spelling; the cache key is case-insensitive.
-    if (hit) return { ...hit, email };
+    const hit = await readCachedResult(target);
+    log.info("cache", { email: maskEmail(target), cache: hit ? "hit" : "miss" });
+    if (hit) return respond(hit);
   }
 
-  const raw = await provider.check(email, { secretTtlSeconds: secretTtl(c.env), log });
-  assertSupported(email, raw);
-  const result = toCheckResult(email, raw, new Date());
-  log.info("check complete", { email: maskEmail(email), verdict: result.verdict, fresh });
+  const raw = await provider.check(target, { secretTtlSeconds: secretTtl(c.env), log });
+  assertSupported(target, raw);
+  const result = toCheckResult(target, raw, new Date());
+  log.info("check complete", { email: maskEmail(target), verdict: result.verdict, fresh });
 
-  // Only successful results are cached; errors were thrown above.
+  // Only successful results are cached (under the base address); errors were thrown above.
   c.executionCtx.waitUntil(
-    writeCachedResult(email, result, ttl).catch((err: unknown) =>
+    writeCachedResult(target, result, ttl).catch((err: unknown) =>
       log.warn("cache write failed", { error: String(err) }),
     ),
   );
-  return result;
+  return respond(result);
 }
 
 async function readJsonBody(c: AppContext): Promise<Record<string, unknown>> {

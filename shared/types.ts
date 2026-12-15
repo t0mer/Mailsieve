@@ -3,7 +3,10 @@
 export type Verdict = "deliverable" | "undeliverable" | "risky" | "invalid" | "unknown";
 
 export interface CheckResult {
+  /** The address as the caller sent it. */
   email: string;
+  /** Present when a `+tag` was stripped: the base address that was actually checked. */
+  checkedAs?: string;
   verdict: Verdict;
   /** Human-readable explanation, e.g. "Mailbox exists". */
   reason: string;

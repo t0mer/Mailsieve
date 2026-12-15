@@ -54,11 +54,10 @@ const checkResponses = {
     message: "A valid bearer token is required",
   }),
   "422": errorResponse(
-    "Upstream can't verify this address: it echoed a different address or flagged a locally valid address as invalid (e.g. + sub-addressing)",
+    "Upstream can't verify this address: it echoed a different address or flagged a locally valid address as invalid. (A +tag after the first character is stripped before the check; see checkedAs.)",
     {
       code: "UNSUPPORTED_ADDRESS",
-      message:
-        "The upstream checker can't verify this address form (for example, + sub-addressing)",
+      message: "The upstream checker can't verify this address form",
     },
   ),
   "429": {
@@ -204,7 +203,12 @@ export const openApiDocument = {
           "raw",
         ],
         properties: {
-          email: { type: "string" },
+          email: { type: "string", description: "The address as sent" },
+          checkedAs: {
+            type: "string",
+            description:
+              "Only present when a +tag was stripped: the base address that was actually checked",
+          },
           verdict: { $ref: "#/components/schemas/Verdict" },
           reason: { type: "string" },
           score: { type: ["number", "null"], minimum: 0, maximum: 1 },

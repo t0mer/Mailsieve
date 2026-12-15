@@ -30,6 +30,7 @@ It runs as a single **Cloudflare Worker** that serves both the JSON API and a Re
   - a verdict (deliverable, undeliverable, risky or unknown) with the reason and a 0–100 score
   - the individual checks: format, MX, SMTP, catch-all, role, disposable and free provider
   - "did you mean" suggestions, plus the raw upstream response with a Copy JSON button
+  - `+tag` addresses (`name+tag@example.com`) are checked as their base mailbox (`name@example.com`), and the result says so (Check view, Bulk results and exports)
 - **Bulk check:**
   - paste addresses or drop a `.txt`/`.csv` file
   - pre-flight trimming, case-insensitive de-duplication and validation, up to 500 addresses per run
@@ -100,9 +101,10 @@ flowchart LR
 
 1. `run_worker_first` sends `/api/*` to the Worker. Every other path is served from the Vite build in `dist/client`, and unknown paths fall back to `index.html`, so deep links work.
 2. For a check, the Worker:
-   1. Reads mailboxlayer's homepage and extracts `scl_request_secret` with `HTMLRewriter`.
-   2. Computes `md5(email + secret)`.
-   3. Calls the check endpoint, with every parameter URL-encoded.
+   1. Strips any `+tag` from the local part (`name+tag@example.com` → `name@example.com`), because upstream can't check sub-addresses. A leading `+`, a base ending in `.` and quoted local parts are left as they are. The response keeps the address you sent in `email` and adds `checkedAs` with the base address.
+   2. Reads mailboxlayer's homepage and extracts `scl_request_secret` with `HTMLRewriter`.
+   3. Computes `md5(email + secret)`.
+   4. Calls the check endpoint, with every parameter URL-encoded.
 
    The secret is global and rotates roughly every 40–60 s. Each isolate caches it for `SECRET_TTL_SECONDS`, and concurrent requests share one in-flight fetch. An `Unauthorized` reply refreshes the secret and retries once.
 
@@ -119,7 +121,7 @@ flowchart LR
 
    Missing or ambiguous fields give `unknown`. Addresses that fail the format check never get a verdict: they come back as an `INVALID_EMAIL` (400) or `UNSUPPORTED_ADDRESS` (422) error.
 
-4. Successful results are cached for `CACHE_TTL_SECONDS`, keyed by the SHA-256 of the lower-cased address. Errors are never cached.
+4. Successful results are cached for `CACHE_TTL_SECONDS`, keyed by the SHA-256 of the lower-cased base address, so `name+a@…` and `name+b@…` share one entry. Errors are never cached.
 
 **Bulk checks run in the browser.** The browser calls `/api/check` once per address, one at a time, with a configurable delay (default 500 ms). There is deliberately no server-side bulk endpoint, which would run into Workers subrequest limits and hammer upstream.
 
@@ -199,6 +201,8 @@ curl "https://<your-worker>/api/check?email=someone@example.com" \
 }
 ```
 
+For a `+tag` address the response also has `"checkedAs": "name@example.com"`: the base address that was actually checked. The field is absent otherwise. CSV exports carry it in a `checked_as` column.
+
 Errors always use one envelope: `{ "error": { "code": "…", "message": "…" } }`.
 
 | Code                  | HTTP | When                                                                                    |
@@ -206,7 +210,7 @@ Errors always use one envelope: `{ "error": { "code": "…", "message": "…" } 
 | `INVALID_EMAIL`       | 400  | Missing, longer than 254 characters, not a valid address, or a malformed POST body.     |
 | `UNAUTHORIZED`        | 401  | `API_TOKEN` is set and the bearer token is missing or wrong.                            |
 | `NOT_FOUND`           | 404  | Unknown `/api/*` path.                                                                  |
-| `UNSUPPORTED_ADDRESS` | 422  | Upstream can't check a syntactically valid address, for example `+` sub-addressing.     |
+| `UNSUPPORTED_ADDRESS` | 422  | Upstream echoed a different address or rejected one that passed local validation.       |
 | `RATE_LIMITED`        | 429  | The per-IP limit was hit. Includes a `Retry-After` header.                              |
 | `INTERNAL`            | 500  | Anything unexpected. Stack traces are never returned.                                   |
 | `UPSTREAM_SECRET`     | 502  | The homepage secret couldn't be obtained.                                               |
@@ -234,7 +238,7 @@ Errors always use one envelope: `{ "error": { "code": "…", "message": "…" } 
 ## Limitations
 
 - **Catch-all detection is unreliable upstream:** mailboxlayer sometimes reports `catch_all: true` for non-existent Gmail mailboxes and for domains without MX records. Mailsieve gives priority to the more specific `sub_status` (`mailbox_not_found`, `smtp_blocked`) when it is present.
-- **`+` addresses can't be verified:** upstream strips the tag and reports the address as malformed. Mailsieve returns `UNSUPPORTED_ADDRESS` (422) instead of a misleading verdict.
+- **`+` addresses are checked as their base mailbox:** upstream can't verify sub-addresses, so Mailsieve strips the `+tag` first. The verdict tells you whether `name@example.com` exists. It can't tell you whether the provider accepts sub-addressing, or whether it filters a particular tag.
 - **Upstream dependency:** results depend entirely on mailboxlayer's demo endpoint. If it changes or goes down, checks fail with `UPSTREAM_*` errors and the health dot turns amber ("Upstream unreachable").
 - **Caching needs a custom domain:** the [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) doesn't persist on `*.workers.dev` subdomains, so result caching only takes effect on a custom domain or route.
 - **Mailsieve does no SMTP probing of its own.** Outbound port 25 is blocked on Workers.

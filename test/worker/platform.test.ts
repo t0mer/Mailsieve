@@ -72,6 +72,29 @@ describe("result cache", () => {
     expect(calls.check).toHaveLength(1);
   });
 
+  it("+tag variants share the base address's cache entry", async () => {
+    const base = uniqueEmail();
+    const [user, domain] = base.split("@");
+    const { calls } = mockUpstream({ check: () => asUpstream(base, deliverable) });
+
+    const first = await (await call(`/api/check?email=${user}%2Ba@${domain}`)).json<CheckResult>();
+    expect(first).toMatchObject({ cached: false, email: `${user}+a@${domain}`, checkedAs: base });
+
+    const second = await (await call(`/api/check?email=${user}%2Bb@${domain}`)).json<CheckResult>();
+    expect(second).toMatchObject({ cached: true, email: `${user}+b@${domain}`, checkedAs: base });
+
+    const plain = await (await call(`/api/check?email=${base}`)).json<CheckResult>();
+    expect(plain.cached).toBe(true);
+    expect(plain).not.toHaveProperty("checkedAs");
+    expect(calls.check).toHaveLength(1);
+
+    const fresh = await (
+      await call(`/api/check?email=${user}%2Bc@${domain}&fresh=1`)
+    ).json<CheckResult>();
+    expect(fresh).toMatchObject({ cached: false, checkedAs: base });
+    expect(calls.check).toHaveLength(2);
+  });
+
   it("errors are never cached", async () => {
     const email = uniqueEmail();
     let fail = true;
