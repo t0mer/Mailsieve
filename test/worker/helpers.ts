@@ -1,4 +1,8 @@
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { env } from "cloudflare:workers";
 import { vi } from "vitest";
+import type { Env } from "../../worker/env";
+import app from "../../worker/index";
 import homepage from "../fixtures/homepage.html?raw";
 
 export const FIXTURE_SECRET = "FIXTURE_SECRET_0123456789abcdef";
@@ -32,3 +36,25 @@ export const json = (body: unknown) =>
 
 export const unauthorized = () =>
   new Response("Unauthorized", { headers: { "Content-Type": "text/html; charset=UTF-8" } });
+
+export const allowLimiter: RateLimit = { limit: async () => ({ success: true }) };
+export const denyLimiter: RateLimit = { limit: async () => ({ success: false }) };
+
+/**
+ * Calls the Worker app with env overrides (allow-all rate limiter by default)
+ * and waits for waitUntil work such as cache writes.
+ */
+export async function call(path: string, overrides: Partial<Env> = {}, init?: RequestInit) {
+  const ctx = createExecutionContext();
+  const res = await app.fetch(
+    new Request(`https://mailsieve.test${path}`, init),
+    { ...env, RATE_LIMITER: allowLimiter, ...overrides },
+    ctx,
+  );
+  await waitOnExecutionContext(ctx);
+  return res;
+}
+
+let counter = 0;
+/** Unique address per test so the shared Cache API never leaks between tests. */
+export const uniqueEmail = () => `user${Date.now()}x${counter++}@gmail.com`;

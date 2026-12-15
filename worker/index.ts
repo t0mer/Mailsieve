@@ -1,10 +1,14 @@
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import { version } from "../package.json";
 import type { AppEnv } from "./app";
+import { allowedOrigins } from "./lib/config";
 import { ApiError, UpstreamError } from "./lib/errors";
+import { API_SECURITY_HEADERS } from "./lib/headers";
 import { createLogger } from "./lib/log";
+import { openApiDocument } from "./openapi";
 import { checkRoutes } from "./routes/check";
+import { healthRoutes } from "./routes/health";
 
 const app = new Hono<AppEnv>();
 
@@ -13,10 +17,25 @@ app.use("/api/*", async (c, next) => {
   c.set("requestId", requestId);
   c.set("log", createLogger(c.env.LOG_LEVEL, requestId));
   await next();
+  for (const [name, value] of Object.entries(API_SECURITY_HEADERS)) c.header(name, value);
 });
 
-app.get("/api/health", (c) => c.json({ status: "ok", version, upstream: "unreachable" }));
+// Same-origin by default; ALLOWED_ORIGINS opts specific origins into CORS.
+app.use("/api/*", async (c, next) => {
+  const origins = allowedOrigins(c.env);
+  if (origins.length === 0) return next();
+  return cors({
+    origin: (origin) => (origins.includes(origin) ? origin : null),
+    allowMethods: ["GET", "POST", "OPTIONS"],
+    allowHeaders: ["Authorization", "Content-Type"],
+    exposeHeaders: ["Retry-After"],
+    maxAge: 600,
+  })(c, next);
+});
+
+app.route("/api/health", healthRoutes);
 app.route("/api/check", checkRoutes);
+app.get("/api/openapi.json", (c) => c.json(openApiDocument));
 
 app.all("/api/*", () => {
   throw new ApiError("NOT_FOUND", "No such API endpoint");
@@ -37,7 +56,9 @@ app.onError((err, c) => {
   if (apiError.status >= 500) {
     c.get("log")?.warn("request failed", { code: apiError.code, message: apiError.message });
   }
-  return c.json(apiError.toBody(), apiError.status as ContentfulStatusCode, apiError.headers);
+  const res = c.json(apiError.toBody(), apiError.status as ContentfulStatusCode, apiError.headers);
+  for (const [name, value] of Object.entries(API_SECURITY_HEADERS)) res.headers.set(name, value);
+  return res;
 });
 
 export default app;

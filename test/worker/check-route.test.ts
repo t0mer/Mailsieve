@@ -1,4 +1,3 @@
-import { exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import deliverable from "../fixtures/check-deliverable.json";
 import disposable from "../fixtures/check-disposable.json";
@@ -10,12 +9,13 @@ import plus from "../fixtures/check-plus.json";
 import smtpBlocked from "../fixtures/check-unknown-smtp-blocked.json";
 import type { ApiErrorBody, CheckResult } from "../../shared/types";
 import { resetSecretCache } from "../../worker/upstream/mailboxlayer";
-import { json, mockUpstream } from "./helpers";
+import { call, json, mockUpstream } from "./helpers";
 
-const BASE = "https://mailsieve.test";
-const get = (path: string) => exports.default.fetch(`${BASE}${path}`);
+// Cache off so every test exercises the upstream path; caching is covered in platform.test.ts.
+const NO_CACHE = { CACHE_TTL_SECONDS: "0" };
+const get = (path: string) => call(path, NO_CACHE);
 const post = (body: unknown) =>
-  exports.default.fetch(`${BASE}/api/check`, {
+  call("/api/check", NO_CACHE, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: typeof body === "string" ? body : JSON.stringify(body),

@@ -1,34 +1,44 @@
 import { Hono } from "hono";
 import type { CheckResult } from "@shared/types";
 import type { AppContext, AppEnv } from "../app";
+import { requireBearer } from "../lib/auth";
+import { readCachedResult, writeCachedResult } from "../lib/cache";
+import { cacheTtl, secretTtl } from "../lib/config";
 import { ApiError } from "../lib/errors";
 import { maskEmail } from "../lib/log";
+import { enforceRateLimit } from "../lib/ratelimit";
 import { assertSupported, toCheckResult } from "../lib/result";
 import { parseEmail, parseFresh } from "../lib/validate";
 import { mailboxlayer } from "../upstream/mailboxlayer";
 import type { Provider } from "../upstream/provider";
 
-const DEFAULT_SECRET_TTL_SECONDS = 30;
-
-function secretTtl(value: string | undefined): number {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? n : DEFAULT_SECRET_TTL_SECONDS;
-}
-
 export async function runCheck(
   c: AppContext,
   email: string,
-  _fresh: boolean,
+  fresh: boolean,
   provider: Provider = mailboxlayer,
 ): Promise<CheckResult> {
   const log = c.get("log");
-  const raw = await provider.check(email, {
-    secretTtlSeconds: secretTtl(c.env.SECRET_TTL_SECONDS),
-    log,
-  });
+  const ttl = cacheTtl(c.env);
+
+  if (ttl > 0 && !fresh) {
+    const hit = await readCachedResult(email);
+    log.info("cache", { email: maskEmail(email), cache: hit ? "hit" : "miss" });
+    // Echo the caller's spelling; the cache key is case-insensitive.
+    if (hit) return { ...hit, email };
+  }
+
+  const raw = await provider.check(email, { secretTtlSeconds: secretTtl(c.env), log });
   assertSupported(email, raw);
   const result = toCheckResult(email, raw, new Date());
-  log.info("check complete", { email: maskEmail(email), verdict: result.verdict });
+  log.info("check complete", { email: maskEmail(email), verdict: result.verdict, fresh });
+
+  // Only successful results are cached; errors were thrown above.
+  c.executionCtx.waitUntil(
+    writeCachedResult(email, result, ttl).catch((err: unknown) =>
+      log.warn("cache write failed", { error: String(err) }),
+    ),
+  );
   return result;
 }
 
@@ -45,6 +55,15 @@ async function readJsonBody(c: AppContext): Promise<Record<string, unknown>> {
 }
 
 export const checkRoutes = new Hono<AppEnv>()
+  // Rate limit first so failed bearer-token guesses are throttled too.
+  .use(async (c, next) => {
+    if (c.req.method === "OPTIONS") return next();
+    await enforceRateLimit(c.env.RATE_LIMITER, c.req.header("CF-Connecting-IP") ?? "unknown");
+    requireBearer(c.req.header("Authorization"), c.env.API_TOKEN);
+    await next();
+  })
+  // Reached only when CORS is off (the CORS middleware answers preflights).
+  .options("/", (c) => c.body(null, 204, { Allow: "GET, POST, OPTIONS" }))
   .get("/", async (c) => {
     const email = parseEmail(c.req.query("email"));
     return c.json(await runCheck(c, email, parseFresh(c.req.query("fresh"))));

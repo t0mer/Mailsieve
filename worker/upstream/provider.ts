@@ -13,6 +13,6 @@ export interface ProviderOptions {
 export interface Provider {
   readonly name: string;
   check(email: string, options: ProviderOptions): Promise<Record<string, unknown>>;
-  /** Cheap reachability probe for /api/health. Never throws. */
-  probe(): Promise<boolean>;
+  /** Reachability probe for /api/health. Never throws. */
+  probe(options: ProviderOptions): Promise<boolean>;
 }
