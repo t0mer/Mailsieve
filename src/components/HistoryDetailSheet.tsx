@@ -11,14 +11,15 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { addToHistory, type HistoryEntry } from "@/hooks/useHistory";
+import type { HistoryEntry } from "@/hooks/useHistory";
 import { checkEmail, isAbortError } from "@/lib/api";
 import { friendlyError } from "@/lib/error-copy";
 
 interface HistoryDetailSheetProps {
   entry: HistoryEntry | null;
   onClose: () => void;
-  onSelect: (entry: HistoryEntry) => void;
+  /** Called after a successful re-check, which the server saved as a new entry. */
+  onRechecked: (email: string) => Promise<void>;
   onDelete: (entry: HistoryEntry) => void;
   /** Element to focus on close (the row that opened the sheet). Radix only restores to its own Trigger. */
   returnFocusTo: () => HTMLElement | null;
@@ -27,7 +28,7 @@ interface HistoryDetailSheetProps {
 export function HistoryDetailSheet({
   entry,
   onClose,
-  onSelect,
+  onRechecked,
   onDelete,
   returnFocusTo,
 }: HistoryDetailSheetProps) {
@@ -42,8 +43,9 @@ export function HistoryDetailSheet({
     controllerRef.current = controller;
     setChecking(true);
     try {
-      const result = await checkEmail(email, { fresh: true, signal: controller.signal });
-      onSelect(addToHistory(result));
+      await checkEmail(email, { fresh: true, signal: controller.signal });
+      if (controller.signal.aborted) return;
+      await onRechecked(email);
       toast.success("Re-checked and added to history");
     } catch (error) {
       if (!isAbortError(error)) toast.error(friendlyError(error).message);

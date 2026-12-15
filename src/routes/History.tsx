@@ -21,17 +21,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { VerdictBadge } from "@/components/VerdictBadge";
-import {
-  clearHistory,
-  historyStore,
-  removeFromHistory,
-  useHistory,
-  type HistoryEntry,
-} from "@/hooks/useHistory";
+import { LoadingState } from "@/components/states/LoadingState";
+import { Badge } from "@/components/ui/badge";
+import { useHistory, type HistoryEntry } from "@/hooks/useHistory";
 import { TABLET_UP_QUERY, useMediaQuery } from "@/hooks/useMediaQuery";
 import { exportResults } from "@/lib/export";
 import { formatDate, formatScore } from "@/lib/format";
-import { isStorageAvailable } from "@/lib/storage";
+import { friendlyError } from "@/lib/error-copy";
 import { VERDICT_META, VERDICT_ORDER } from "@/lib/verdict-meta";
 
 const PAGE_SIZE = 100;
@@ -41,10 +37,25 @@ function isVerdict(value: string): value is Verdict {
   return value in VERDICT_META;
 }
 
+const EMPTY: HistoryEntry[] = [];
+
+/** "Web" for checks made in the dashboard, "API" for token callers. */
+function SourceBadge({ entry }: { entry: HistoryEntry }) {
+  return (
+    <Badge
+      variant="outline"
+      title={entry.source === "api" ? "Checked via the API" : "Checked in the dashboard"}
+    >
+      {entry.source === "api" ? "API" : "Web"}
+    </Badge>
+  );
+}
+
 export default function History() {
-  const entries = useHistory();
+  const history = useHistory();
+  const { state } = history;
+  const entries = state.status === "ready" ? state.entries : EMPTY;
   const isTabletUp = useMediaQuery(TABLET_UP_QUERY);
-  const [storageOk, setStorageOk] = useState(isStorageAvailable);
   const [query, setQuery] = useState("");
   const [verdict, setVerdict] = useState<Verdict | "all">("all");
   const [sort, setSort] = useState<SortOrder>("newest");
@@ -78,21 +89,20 @@ export default function History() {
   const selected = entries.find((entry) => entry.id === selectedId) ?? null;
 
   const deleteEntry = (entry: HistoryEntry) => {
-    const index = historyStore.get().findIndex((e) => e.id === entry.id);
-    removeFromHistory(entry.id);
-    if (selectedId === entry.id) setSelectedId(null);
-    toast(`Deleted ${entry.email}`, {
-      action: {
-        label: "Undo",
-        // Re-insert at the old position without discarding checks made since.
-        onClick: () =>
-          historyStore.set((current) =>
-            current.some((e) => e.id === entry.id)
-              ? current
-              : [...current.slice(0, index), entry, ...current.slice(index)],
-          ),
+    history.remove(entry).then(
+      () => {
+        if (selectedId === entry.id) setSelectedId(null);
+        toast.success(`Deleted ${entry.email}`);
       },
-    });
+      (error: unknown) => toast.error(friendlyError(error).message),
+    );
+  };
+
+  /** After a re-check the server holds a new entry: show it in the open sheet. */
+  const onRechecked = async (email: string) => {
+    const fresh = await history.refresh();
+    const newest = fresh.find((e) => e.email === email);
+    if (newest) setSelectedId(newest.id);
   };
 
   const resetFilters = () => {
@@ -100,12 +110,14 @@ export default function History() {
     setVerdict("all");
   };
 
-  if (!storageOk) {
+  if (state.status === "loading") return <LoadingState label="Loading history…" />;
+  if (state.status === "error") {
+    const error = friendlyError(state.error);
     return (
       <ErrorState
-        title="Browser storage is unavailable"
-        message="History is kept in this browser's local storage, which is blocked or full. Allow site data for this page, then try again."
-        onRetry={() => setStorageOk(isStorageAvailable())}
+        title="Couldn't load history"
+        message={error.message}
+        onRetry={error.retryable ? history.reload : undefined}
       />
     );
   }
@@ -115,7 +127,7 @@ export default function History() {
       <EmptyState
         icon={HistoryIcon}
         title="No checks yet"
-        description="Every address you check is saved here, in this browser only."
+        description="Checks you make while signed in, and API checks sent with the token, are saved here."
         action={
           <Button asChild>
             <Link to="/">Check an address</Link>
@@ -200,11 +212,13 @@ export default function History() {
                 </Button>
               }
               title="Clear all history?"
-              description={`This permanently removes all ${entries.length} saved checks from this browser.`}
+              description={`This permanently deletes all ${entries.length} saved checks from the server, including API checks.`}
               confirmLabel="Clear history"
               onConfirm={() => {
-                clearHistory();
-                toast.success("History cleared");
+                history.clear().then(
+                  () => toast.success("History cleared"),
+                  (error: unknown) => toast.error(friendlyError(error).message),
+                );
               }}
             />
           </div>
@@ -234,6 +248,7 @@ export default function History() {
               <TableRow>
                 <TableHead className="w-full pl-4">Email</TableHead>
                 <TableHead>Verdict</TableHead>
+                <TableHead>Source</TableHead>
                 <TableHead className="text-right">Score</TableHead>
                 <TableHead>Checked</TableHead>
                 <TableHead className="pr-4">
@@ -257,6 +272,9 @@ export default function History() {
                   </TableCell>
                   <TableCell>
                     <VerdictBadge verdict={entry.verdict} />
+                  </TableCell>
+                  <TableCell>
+                    <SourceBadge entry={entry} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatScore(entry.score)}
@@ -306,6 +324,7 @@ export default function History() {
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <VerdictBadge verdict={entry.verdict} />
+                    <SourceBadge entry={entry} />
                     <span>Score {formatScore(entry.score)}</span>
                     <span>{formatDate(entry.checkedAt)}</span>
                   </div>
@@ -329,7 +348,7 @@ export default function History() {
       <HistoryDetailSheet
         entry={selected}
         onClose={() => setSelectedId(null)}
-        onSelect={(entry) => setSelectedId(entry.id)}
+        onRechecked={onRechecked}
         onDelete={deleteEntry}
         returnFocusTo={() => openerRef.current}
       />

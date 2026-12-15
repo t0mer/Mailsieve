@@ -1,9 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { historyStore } from "@/hooks/useHistory";
 import { settingsStore } from "@/lib/settings";
-import { makeResult, mockApi } from "./fixtures";
+import { mockApi } from "./fixtures";
 import { renderRoute } from "./fixtures";
 
 function renderSettings() {
@@ -12,7 +11,6 @@ function renderSettings() {
 
 beforeEach(() => {
   settingsStore.reload();
-  historyStore.reload();
 });
 
 describe("Settings view", () => {
@@ -72,7 +70,6 @@ describe("Settings view", () => {
 
   it("resets all local data after confirmation", async () => {
     settingsStore.set({ bulkDelayMs: 900, defaultFresh: true });
-    historyStore.set([{ ...makeResult(), id: "1" }]);
     localStorage.setItem("mailsieve-theme", "dark");
     localStorage.setItem("unrelated-key", "keep");
     mockApi({});
@@ -84,7 +81,6 @@ describe("Settings view", () => {
         name: "Reset everything",
       }),
     );
-    expect(historyStore.get()).toEqual([]);
     expect(settingsStore.get()).toEqual({ bulkDelayMs: 500, defaultFresh: false });
     expect(localStorage.getItem("mailsieve-theme")).toBeNull();
     expect(localStorage.getItem("unrelated-key")).toBe("keep");

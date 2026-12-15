@@ -51,7 +51,7 @@ export function AppShell() {
             <Outlet />
           </main>
           <footer className="px-4 pt-2 pb-[calc(5rem+env(safe-area-inset-bottom))] text-center text-xs text-muted-foreground md:px-6 md:pb-6">
-            Results provided by mailboxlayer. Check history stays in this browser.
+            Results provided by mailboxlayer.
           </footer>
         </div>
       </div>

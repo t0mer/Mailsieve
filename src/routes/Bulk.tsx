@@ -124,7 +124,7 @@ export default function Bulk() {
         <ErrorState title="The run stopped" message={runner.abortReason}>
           {runner.abortCode === "UNAUTHORIZED" && (
             <Button variant="outline" size="sm" asChild>
-              <Link to="/settings">Open Settings</Link>
+              <Link to="/login">Sign in</Link>
             </Button>
           )}
         </ErrorState>

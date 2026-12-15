@@ -1,60 +1,90 @@
-import type { CheckResult } from "@shared/types";
-import { createLocalStore } from "@/lib/local-store";
-import { STORAGE_KEYS } from "@/lib/storage";
+import type { HistoryEntry } from "@shared/types";
+import { useCallback, useEffect, useState } from "react";
+import { ApiError, apiRequest, isAbortError } from "@/lib/api";
+import { markSignedOut } from "./useSession";
 
-export const HISTORY_LIMIT = 1000;
+export type { HistoryEntry };
 
-export interface HistoryEntry extends CheckResult {
-  id: string;
+export type HistoryState =
+  | { status: "loading" }
+  | { status: "error"; error: unknown }
+  | { status: "ready"; entries: HistoryEntry[] };
+
+/** GET /api/history; a body without an `entries` array counts as a bad response. */
+async function fetchHistory(signal?: AbortSignal): Promise<HistoryEntry[]> {
+  const body = await apiRequest<{ entries?: unknown }>("/api/history", { signal });
+  if (!Array.isArray(body.entries)) {
+    throw new ApiError("INTERNAL", "Unexpected history response.", 200, null);
+  }
+  return body.entries as HistoryEntry[];
 }
 
-const VERDICTS = new Set(["deliverable", "undeliverable", "risky", "invalid", "unknown"]);
-
-function isEntry(value: unknown): value is HistoryEntry {
-  if (typeof value !== "object" || value === null) return false;
-  const entry = value as Record<string, unknown>;
-  return (
-    typeof entry.id === "string" &&
-    typeof entry.email === "string" &&
-    (entry.checkedAs === undefined || typeof entry.checkedAs === "string") &&
-    typeof entry.verdict === "string" &&
-    VERDICTS.has(entry.verdict) &&
-    typeof entry.checkedAt === "string" &&
-    typeof entry.reason === "string" &&
-    (entry.score === null || typeof entry.score === "number") &&
-    typeof entry.checks === "object" &&
-    entry.checks !== null
-  );
+/** A 401 means the session ended: update the session so the route guard redirects. */
+function handleAuthError(error: unknown): void {
+  if (error instanceof ApiError && error.code === "UNAUTHORIZED") markSignedOut();
 }
 
-/** Keeps only well-formed entries so corrupt or foreign data never crashes the UI. */
-export function sanitizeHistory(raw: unknown): HistoryEntry[] {
-  return Array.isArray(raw) ? raw.filter(isEntry).slice(0, HISTORY_LIMIT) : [];
-}
+/** The server-side history (GET /api/history), with delete and clear. */
+export function useHistory() {
+  const [state, setState] = useState<HistoryState>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
 
-export const historyStore = createLocalStore(STORAGE_KEYS.history, sanitizeHistory);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchHistory(controller.signal)
+      .then((entries) => setState({ status: "ready", entries }))
+      .catch((error: unknown) => {
+        if (isAbortError(error)) return;
+        handleAuthError(error);
+        setState({ status: "error", error });
+      });
+    return () => controller.abort();
+  }, [attempt]);
 
-function newId(): string {
-  return typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-}
+  /** Shows the loading state and fetches again (error-state retry). */
+  const reload = useCallback(() => {
+    setState({ status: "loading" });
+    setAttempt((n) => n + 1);
+  }, []);
 
-/** Newest first; the oldest entries are dropped past HISTORY_LIMIT. */
-export function addToHistory(result: CheckResult): HistoryEntry {
-  const entry: HistoryEntry = { ...result, id: newId() };
-  historyStore.set((entries) => [entry, ...entries].slice(0, HISTORY_LIMIT));
-  return entry;
-}
+  /** Fetches in the background, keeping the current list on screen, and returns the new list. */
+  const refresh = useCallback(async (): Promise<HistoryEntry[]> => {
+    try {
+      const entries = await fetchHistory();
+      setState({ status: "ready", entries });
+      return entries;
+    } catch (error) {
+      handleAuthError(error);
+      throw error;
+    }
+  }, []);
 
-export function removeFromHistory(id: string): void {
-  historyStore.set((entries) => entries.filter((entry) => entry.id !== id));
-}
+  const remove = useCallback(async (entry: HistoryEntry) => {
+    try {
+      await apiRequest<null>(`/api/history/${encodeURIComponent(entry.id)}`, {
+        init: { method: "DELETE" },
+      });
+    } catch (error) {
+      // Already gone on the server is fine: drop it locally too.
+      if (!(error instanceof ApiError && error.code === "NOT_FOUND")) {
+        handleAuthError(error);
+        throw error;
+      }
+    }
+    setState((s) =>
+      s.status === "ready" ? { ...s, entries: s.entries.filter((e) => e.id !== entry.id) } : s,
+    );
+  }, []);
 
-export function clearHistory(): void {
-  historyStore.set([]);
-}
+  const clear = useCallback(async () => {
+    try {
+      await apiRequest<null>("/api/history", { init: { method: "DELETE" } });
+    } catch (error) {
+      handleAuthError(error);
+      throw error;
+    }
+    setState({ status: "ready", entries: [] });
+  }, []);
 
-export function useHistory(): HistoryEntry[] {
-  return historyStore.use();
+  return { state, reload, refresh, remove, clear };
 }

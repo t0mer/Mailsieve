@@ -1,9 +1,8 @@
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { historyStore } from "@/hooks/useHistory";
 import { settingsStore } from "@/lib/settings";
-import { renderRoute, jsonResponse, makeResult, mockApi } from "./fixtures";
+import { renderRoute, jsonResponse, makeResult, mockApi, SIGNED_OUT } from "./fixtures";
 
 function renderCheck() {
   return renderRoute("/");
@@ -13,7 +12,6 @@ const input = () => screen.getByLabelText("Email address");
 const submit = () => screen.getByRole("button", { name: "Check" });
 
 beforeEach(() => {
-  historyStore.reload();
   settingsStore.reload();
 });
 
@@ -102,8 +100,6 @@ describe("Check view", () => {
         .getByText(/Mailbox/)
         .closest("li"),
     ).toHaveAttribute("data-state", "pass");
-    expect(historyStore.get()).toHaveLength(1);
-    expect(historyStore.get()[0]?.email).toBe("postmaster@gmail.com");
   });
 
   it("trims the address and sends fresh=1 when bypassing the cache", async () => {
@@ -170,7 +166,22 @@ describe("Check view", () => {
     expect(alert).toHaveTextContent(title);
     expect(alert).not.toHaveTextContent("internal detail");
     expect(within(alert).queryByRole("button", { name: "Try again" }) !== null).toBe(retryable);
-    expect(historyStore.get()).toHaveLength(0);
+  });
+
+  it("tells signed-out visitors that checks aren't saved", async () => {
+    mockApi({ "/api/auth/session": () => jsonResponse(SIGNED_OUT) });
+    await renderCheck();
+    expect(await screen.findByText(/Checks aren.t saved/)).toBeInTheDocument();
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/login",
+    );
+  });
+
+  it("has no not-saved hint when signed in", async () => {
+    mockApi({});
+    await renderCheck();
+    expect(screen.queryByText(/Checks aren.t saved/)).not.toBeInTheDocument();
   });
 
   it("points to sign-in on UNAUTHORIZED", async () => {
