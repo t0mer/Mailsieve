@@ -191,7 +191,7 @@ export default function Api() {
           </p>
           <p className="text-muted-foreground">
             API calls need a token: generate one in{" "}
-            <Link to="/settings" className="text-primary underline-offset-4 hover:underline">
+            <Link to="/settings" className="text-primary underline underline-offset-4">
               Settings → API tokens
             </Link>
             . Snippets read it from the <code className="font-mono">MAILSIEVE_TOKEN</code>{" "}

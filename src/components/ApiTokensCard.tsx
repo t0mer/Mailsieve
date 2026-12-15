@@ -90,8 +90,8 @@ export function ApiTokensCard() {
         </CardTitle>
         <CardDescription>
           API calls to <code className="font-mono">/api/check</code> need a token, sent as{" "}
-          <code className="font-mono break-all">Authorization: Bearer &lt;token&gt;</code>. Checks
-          made with a token are saved to History. A token can also read and clear History.
+          <code className="font-mono">Authorization: Bearer &lt;token&gt;</code>. Checks made with a
+          token are saved to History. A token can also read and clear History.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
