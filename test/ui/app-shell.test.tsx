@@ -75,6 +75,12 @@ describe("AppShell", () => {
     expect(await screen.findByText("API offline")).toBeInTheDocument();
   });
 
+  it("survives a malformed health body", async () => {
+    mockHealth({ status: "ok", version: "x" });
+    renderAt("/");
+    expect(await screen.findByText("Upstream unreachable")).toBeInTheDocument();
+  });
+
   it("reports an unreachable upstream", async () => {
     mockHealth({ ...healthy, upstream: "unreachable" });
     renderAt("/");

@@ -69,6 +69,13 @@ describe("history store", () => {
     expect(entries.at(-1)?.email).toBe(`u${HISTORY_LIMIT - 2}@example.org`);
   });
 
+  it("drops entries without a string reason or a valid score", () => {
+    const noReason: Record<string, unknown> = { ...makeResult(), id: "a" };
+    delete noReason.reason;
+    expect(sanitizeHistory([noReason, { ...makeResult(), id: "b", score: "high" }])).toEqual([]);
+    expect(sanitizeHistory([{ ...makeResult(), id: "c", score: null }])).toHaveLength(1);
+  });
+
   it("drops corrupt entries and survives invalid JSON", () => {
     expect(
       sanitizeHistory([

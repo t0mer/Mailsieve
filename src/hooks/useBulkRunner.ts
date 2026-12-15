@@ -129,8 +129,9 @@ export function useBulkRunner() {
             continue;
           }
           const message = friendlyError(error).message;
-          updateItem(index, { status: "error", error: message });
           if (error instanceof ApiError && error.code === "UNAUTHORIZED") {
+            // Never actually checked: keep it pending so "Resume" retries it.
+            updateItem(index, { status: "pending" });
             commit({
               phase: "aborted",
               abortReason: message,
@@ -140,6 +141,8 @@ export function useBulkRunner() {
             return;
           }
           if (error instanceof ApiError && error.code === "NETWORK") {
+            // Transient: retry the same address (after the usual delay) up to the limit.
+            updateItem(index, { status: "pending" });
             networkFailures += 1;
             if (networkFailures >= MAX_NETWORK_FAILURES) {
               commit({
@@ -150,7 +153,9 @@ export function useBulkRunner() {
               });
               return;
             }
+            continue;
           }
+          updateItem(index, { status: "error", error: message });
         }
       }
     } catch (error) {

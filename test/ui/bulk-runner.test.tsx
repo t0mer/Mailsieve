@@ -182,6 +182,23 @@ describe("useBulkRunner", () => {
     expect(result.current.abortCode).toBe("NETWORK");
   });
 
+  it("retries the same address after a transient network failure", async () => {
+    let first = true;
+    const { calls } = mockCheck((email) => () => {
+      if (first) {
+        first = false;
+        throw new TypeError("Failed to fetch");
+      }
+      return ok(email);
+    });
+    const { result } = renderHook(() => useBulkRunner());
+    act(() => result.current.start(["a@example.com"], OPTIONS));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(calls.map((c) => c.email)).toEqual(["a@example.com", "a@example.com"]);
+    expect(result.current.phase).toBe("done");
+    expect(result.current.items[0]?.status).toBe("done");
+  });
+
   it("uses fresh=1 when asked", async () => {
     const { spy } = mockCheck((email) => ok(email));
     const { result } = renderHook(() => useBulkRunner());

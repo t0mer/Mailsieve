@@ -39,7 +39,7 @@ export default function Bulk() {
     runner.phase === "idle"
       ? ""
       : runner.backoff && backoffLeft > 0
-        ? `Rate limited — resuming in ${backoffLeft} s. Checked ${finished} of ${total}.`
+        ? `Rate limited — waiting ${runner.backoff.seconds} s before resuming. Checked ${finished} of ${total}.`
         : runner.phase === "done"
           ? `Finished. Checked ${finished} of ${total}.`
           : runner.phase === "paused"
@@ -108,6 +108,15 @@ export default function Bulk() {
           <p id={progressLabelId} aria-live="polite" className="text-sm text-muted-foreground">
             {statusText}
           </p>
+          {runner.backoff && backoffLeft > 0 && (
+            // Visual countdown kept out of the live region so it isn't announced every second.
+            <p
+              aria-hidden="true"
+              className="text-sm font-medium text-amber-800 dark:text-amber-300"
+            >
+              Resuming in {backoffLeft} s
+            </p>
+          )}
         </section>
       )}
 

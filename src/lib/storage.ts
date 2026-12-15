@@ -15,12 +15,14 @@ export function readString(key: string): string | null {
   }
 }
 
-export function writeString(key: string, value: string | null): void {
+/** Returns false when storage is unavailable or full (the value then won't persist). */
+export function writeString(key: string, value: string | null): boolean {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
+    return true;
   } catch {
-    // Storage unavailable or full: the preference simply won't persist.
+    return false;
   }
 }
 

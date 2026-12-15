@@ -20,7 +20,12 @@ export function useHealth(): HealthState {
       const current = new AbortController();
       controller = current;
       getHealth(current.signal).then(
-        (health) => setState({ status: health.upstream, version: health.version }),
+        (health) =>
+          setState({
+            // Anything but an explicit "reachable" (e.g. a malformed body) counts as unreachable.
+            status: health.upstream === "reachable" ? "reachable" : "unreachable",
+            version: String(health.version),
+          }),
         () => {
           if (!current.signal.aborted) setState({ status: "offline" });
         },

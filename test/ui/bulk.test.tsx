@@ -138,9 +138,13 @@ describe("Bulk view", () => {
     fireEvent.change(textarea(), { target: { value: "a@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Check 1 address" }));
     await act(() => vi.advanceTimersByTimeAsync(300));
-    expect(screen.getByText(/Rate limited — resuming in 5 s/)).toBeInTheDocument();
+    const live = screen.getByText(/Rate limited — waiting 5 s before resuming/);
+    expect(live).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByText("Resuming in 5 s")).toHaveAttribute("aria-hidden", "true");
     await act(() => vi.advanceTimersByTimeAsync(2000));
-    expect(screen.getByText(/resuming in 3 s/)).toBeInTheDocument();
+    expect(screen.getByText("Resuming in 3 s")).toBeInTheDocument();
+    // The announced text doesn't tick.
+    expect(live).toHaveTextContent("Rate limited — waiting 5 s before resuming");
     await act(() => vi.advanceTimersByTimeAsync(3500));
     expect(screen.getByText("Finished. Checked 1 of 1.")).toBeInTheDocument();
   });
@@ -160,8 +164,9 @@ describe("Bulk view", () => {
       "href",
       "/settings",
     );
-    expect(screen.getByText("Error")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Resume remaining 1" })).toBeInTheDocument();
+    // The row that hit 401 was never checked, so Resume retries it too.
+    expect(screen.queryByText("Error")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resume remaining 2" })).toBeInTheDocument();
   });
 
   it("loads addresses from a chosen file", async () => {

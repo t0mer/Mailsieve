@@ -73,6 +73,8 @@ describe("Check view", () => {
 
     expect(await screen.findByText("Mailbox exists")).toBeInTheDocument();
     expect(screen.getByText("Deliverable")).toBeInTheDocument();
+    // The always-mounted live region announces the outcome.
+    expect(screen.getByText("Deliverable: Mailbox exists")).toHaveAttribute("role", "status");
     expect(screen.getByText("Cached")).toBeInTheDocument();
     expect(screen.getByRole("meter", { name: "Score" })).toHaveAttribute("aria-valuenow", "48");
     const stages = screen.getByRole("list", { name: "Sieve stages" });
@@ -191,7 +193,14 @@ describe("Check view", () => {
     renderCheck();
     await user.type(input(), "user@example.org{Enter}");
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Too many checks — try again in 3 s.");
+    expect(within(alert).getByText("Too many checks — try again in 3 s.")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    // Screen readers get one static sentence, not a per-second update.
+    expect(within(alert).getByText("Too many checks — try again in 3 seconds.")).toHaveClass(
+      "sr-only",
+    );
     expect(within(alert).getByRole("button", { name: "Try again" })).toBeDisabled();
 
     await act(() => vi.advanceTimersByTimeAsync(1100));

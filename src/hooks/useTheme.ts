@@ -7,6 +7,8 @@ export type ResolvedTheme = "light" | "dark";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 const listeners = new Set<() => void>();
 let mediaCleanup: (() => void) | null = null;
+/** Choice kept in memory only when it couldn't be written to storage. */
+let memoryMode: ThemeMode | null = null;
 
 function parseMode(value: string | null): ThemeMode {
   return value === "light" || value === "dark" ? value : "system";
@@ -17,7 +19,7 @@ function systemPrefersDark(): boolean {
 }
 
 export function getThemeMode(): ThemeMode {
-  return parseMode(readString(STORAGE_KEYS.theme));
+  return memoryMode ?? parseMode(readString(STORAGE_KEYS.theme));
 }
 
 export function resolveTheme(mode: ThemeMode): ResolvedTheme {
@@ -39,7 +41,7 @@ function notify(): void {
 }
 
 export function setThemeMode(mode: ThemeMode): void {
-  writeString(STORAGE_KEYS.theme, mode === "system" ? null : mode);
+  memoryMode = writeString(STORAGE_KEYS.theme, mode === "system" ? null : mode) ? null : mode;
   notify();
 }
 
@@ -48,7 +50,10 @@ function subscribe(listener: () => void): () => void {
   if (listeners.size === 1) {
     // Follow the OS setting live (only matters in system mode) and other tabs' changes.
     const onStorage = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEYS.theme) notify();
+      if (event.key === STORAGE_KEYS.theme) {
+        memoryMode = null; // another tab changed it: storage is the source of truth again
+        notify();
+      }
     };
     window.addEventListener("storage", onStorage);
     const mql = typeof window.matchMedia === "function" ? window.matchMedia(DARK_QUERY) : null;

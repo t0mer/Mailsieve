@@ -19,6 +19,8 @@ function isEntry(value: unknown): value is HistoryEntry {
     typeof entry.verdict === "string" &&
     VERDICTS.has(entry.verdict) &&
     typeof entry.checkedAt === "string" &&
+    typeof entry.reason === "string" &&
+    (entry.score === null || typeof entry.score === "number") &&
     typeof entry.checks === "object" &&
     entry.checks !== null
   );

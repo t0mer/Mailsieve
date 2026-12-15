@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { AppRoutes } from "@/App";
 import { historyStore, type HistoryEntry } from "@/hooks/useHistory";
 import { csvCell, toCsv } from "@/lib/export";
@@ -174,6 +174,36 @@ describe("History view", () => {
     expect(opener).toHaveFocus();
   });
 
+  it("cancels an in-flight re-check when the entry is deleted", async () => {
+    seed();
+    let release: (r: Response) => void = () => {};
+    const signals: AbortSignal[] = [];
+    mockApi({
+      "/api/check": (_url, init) => {
+        if (init?.signal) signals.push(init.signal);
+        return new Promise<Response>((resolve, reject) => {
+          release = resolve;
+          init?.signal?.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError")),
+          );
+        });
+      },
+    });
+    const user = userEvent.setup();
+    renderHistory();
+    await user.click(screen.getByRole("button", { name: "View details for bob@example.org" }));
+    const sheet = await screen.findByRole("dialog");
+    await user.click(within(sheet).getByRole("button", { name: "Re-check" }));
+    await user.click(within(sheet).getByRole("button", { name: "Delete entry" }));
+    expect(signals[0]?.aborted).toBe(true);
+    release(jsonResponse(makeResult({ email: "bob@example.org" })));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(historyStore.get().map((e) => e.email)).toEqual([
+      "alice@example.org",
+      "carol@catchall.test",
+    ]);
+  });
+
   it("deletes from the detail sheet and closes it", async () => {
     seed();
     mockApi({});
@@ -212,7 +242,14 @@ describe("History view", () => {
     seed();
     mockApi({});
     const createObjectURL = vi.fn<(blob: Blob) => string>(() => "blob:mock");
-    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+    // jsdom has no createObjectURL; install stubs and remove them afterwards.
+    const original = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = vi.fn();
+    onTestFinished(() => {
+      URL.createObjectURL = original.create;
+      URL.revokeObjectURL = original.revoke;
+    });
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const user = userEvent.setup();
     renderHistory();

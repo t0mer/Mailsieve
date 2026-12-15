@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { addToHistory } from "@/hooks/useHistory";
+import { VERDICT_META } from "@/lib/verdict-meta";
 import { useCountdown } from "@/hooks/useCountdown";
 import { checkEmail, isAbortError } from "@/lib/api";
 import { friendlyError, type FriendlyError } from "@/lib/error-copy";
@@ -139,6 +140,15 @@ export default function Check() {
         </CardContent>
       </Card>
 
+      {/* One always-mounted live region so the outcome of every check is announced. */}
+      <p role="status" className="sr-only">
+        {state.status === "loading"
+          ? "Checking address…"
+          : state.status === "success"
+            ? `${VERDICT_META[state.result.verdict].label}: ${state.result.reason}`
+            : ""}
+      </p>
+
       {state.status === "idle" && (
         <EmptyState
           icon={MailSearch}
@@ -174,11 +184,19 @@ export default function Check() {
         <ErrorState
           title={state.error.title}
           message={
-            state.error.retryAfter !== null && remaining > 0
-              ? `Too many checks — try again in ${remaining} s.`
-              : state.error.retryAfter !== null
-                ? "You can try again now."
-                : state.error.message
+            state.error.retryAfter !== null && remaining > 0 ? (
+              <>
+                {/* The ticking number is visual only; the alert is announced once. */}
+                <span aria-hidden="true">Too many checks — try again in {remaining} s.</span>
+                <span className="sr-only">
+                  Too many checks — try again in {state.error.retryAfter} seconds.
+                </span>
+              </>
+            ) : state.error.retryAfter !== null ? (
+              "You can try again now."
+            ) : (
+              state.error.message
+            )
           }
           onRetry={state.error.retryable ? () => void run(state.email) : undefined}
           retryDisabled={remaining > 0}

@@ -88,7 +88,15 @@ export function HistoryDetailSheet({
         )}
         <SheetFooter>
           {entry && (
-            <Button variant="destructive" onClick={() => onDelete(entry)}>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                // Closing via the `entry` prop doesn't fire onOpenChange, so cancel here.
+                controllerRef.current?.abort();
+                setChecking(false);
+                onDelete(entry);
+              }}
+            >
               <Trash2 aria-hidden="true" />
               Delete entry
             </Button>

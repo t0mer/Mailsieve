@@ -73,11 +73,6 @@ export function SieveLoader({ result, className }: SieveLoaderProps) {
 
   return (
     <div className={className}>
-      {loading && (
-        <p role="status" className="sr-only">
-          Checking address…
-        </p>
-      )}
       <ol
         aria-label={loading ? undefined : "Sieve stages"}
         aria-hidden={loading ? true : undefined}
