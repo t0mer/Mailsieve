@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ApiErrorBody, ApiTokenInfo, CreatedApiToken } from "../../shared/types";
-import { resetSchemaCache } from "../../worker/lib/db";
+import { ensureSchema, resetSchemaCache } from "../../worker/lib/db";
 import { createSession, SESSION_COOKIE } from "../../worker/lib/session";
 import {
   createToken,
@@ -125,6 +125,20 @@ describe("token storage", () => {
       .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'api_usage'")
       .first<number>("ok");
     expect(table).toBe(1);
+  });
+
+  it("upgrades safely when two isolates migrate at once", async () => {
+    await listTokens(db);
+    await db.prepare("ALTER TABLE api_tokens DROP COLUMN revoked_at").run();
+    resetSchemaCache(db);
+    // A second handle on the same database stands in for another isolate.
+    const other = new Proxy(db, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop) as unknown;
+        return typeof value === "function" ? (value as () => unknown).bind(target) : value;
+      },
+    });
+    await expect(Promise.all([ensureSchema(db), ensureSchema(other)])).resolves.toBeDefined();
   });
 
   it("keeps the cap when creates run in parallel", async () => {

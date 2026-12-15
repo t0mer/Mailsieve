@@ -42,7 +42,13 @@ async function migrate(db: D1Database): Promise<void> {
       .prepare(`SELECT 1 AS ok FROM pragma_table_info('${table}') WHERE name = ?`)
       .bind(column)
       .first<number>("ok");
-    if (!present) await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`).run();
+    if (present) continue;
+    try {
+      await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`).run();
+    } catch (err) {
+      // Another isolate added it between our check and the ALTER: that's fine.
+      if (!String(err).includes("duplicate column name")) throw err;
+    }
   }
 }
 
