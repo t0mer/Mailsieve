@@ -53,13 +53,6 @@ export function parseTokenName(value: unknown): string {
 /** Creates a token; the plaintext is returned here and never stored. */
 export async function createToken(db: D1Database, name: string): Promise<CreatedApiToken> {
   await ensureSchema(db);
-  const count = await db.prepare("SELECT COUNT(*) AS n FROM api_tokens").first<number>("n");
-  if ((count ?? 0) >= TOKEN_LIMIT) {
-    throw new ApiError(
-      "INVALID_REQUEST",
-      `You can have at most ${TOKEN_LIMIT} tokens. Revoke one first.`,
-    );
-  }
   const token = TOKEN_PREFIX + base64url(crypto.getRandomValues(new Uint8Array(32)));
   const row: Row = {
     id: crypto.randomUUID(),
@@ -68,12 +61,20 @@ export async function createToken(db: D1Database, name: string): Promise<Created
     created_at: Date.now(),
     last_used_at: null,
   };
-  await db
+  // The limit is checked inside the INSERT, so parallel requests can't overshoot it.
+  const { meta } = await db
     .prepare(
-      "INSERT INTO api_tokens (id, name, prefix, token_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+      `INSERT INTO api_tokens (id, name, prefix, token_hash, created_at)
+       SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM api_tokens) < ?`,
     )
-    .bind(row.id, row.name, row.prefix, await hashToken(token), row.created_at)
+    .bind(row.id, row.name, row.prefix, await hashToken(token), row.created_at, TOKEN_LIMIT)
     .run();
+  if (meta.changes === 0) {
+    throw new ApiError(
+      "INVALID_REQUEST",
+      `You can have at most ${TOKEN_LIMIT} tokens. Revoke one first.`,
+    );
+  }
   return { token, entry: toInfo(row) };
 }
 
@@ -94,17 +95,28 @@ export async function revokeToken(db: D1Database, id: string): Promise<boolean> 
   return meta.changes > 0;
 }
 
-/** The id of the token, or null when it doesn't exist (or was revoked). */
-export async function findToken(db: D1Database, token: string): Promise<string | null> {
-  if (!token.startsWith(TOKEN_PREFIX)) return null;
-  await ensureSchema(db);
-  return db
-    .prepare("SELECT id FROM api_tokens WHERE token_hash = ?")
-    .bind(await hashToken(token))
-    .first<string>("id");
+export interface FoundToken {
+  id: string;
+  lastUsedAt: number | null;
 }
 
-/** Records use, at most once per minute per token so busy clients don't write on every call. */
+/** The token's id and last use, or null when it doesn't exist (or was revoked). */
+export async function findToken(db: D1Database, token: string): Promise<FoundToken | null> {
+  if (!token.startsWith(TOKEN_PREFIX)) return null;
+  await ensureSchema(db);
+  const row = await db
+    .prepare("SELECT id, last_used_at FROM api_tokens WHERE token_hash = ?")
+    .bind(await hashToken(token))
+    .first<{ id: string; last_used_at: number | null }>();
+  return row ? { id: row.id, lastUsedAt: row.last_used_at } : null;
+}
+
+/** Whether last_used_at is old enough to be worth writing again. */
+export function needsTouch(found: FoundToken, now = Date.now()): boolean {
+  return found.lastUsedAt === null || found.lastUsedAt < now - TOUCH_INTERVAL_MS;
+}
+
+/** Records use. Callers skip it when needsTouch() is false; the WHERE guards races. */
 export async function touchToken(db: D1Database, id: string, now = Date.now()): Promise<void> {
   await db
     .prepare(

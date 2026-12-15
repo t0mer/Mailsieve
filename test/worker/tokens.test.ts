@@ -7,6 +7,7 @@ import {
   findToken,
   hashToken,
   listTokens,
+  needsTouch,
   revokeToken,
   TOKEN_LIMIT,
   touchToken,
@@ -65,7 +66,7 @@ describe("token storage", () => {
       .first<Record<string, unknown>>();
     expect(JSON.stringify(row)).not.toContain(token);
     expect(row?.token_hash).toBe(await hashToken(token));
-    expect(await findToken(db, token)).toBe(entry.id);
+    expect(await findToken(db, token)).toEqual({ id: entry.id, lastUsedAt: null });
     expect(await findToken(db, `${token}x`)).toBeNull();
     expect(await findToken(db, "not-a-token")).toBeNull();
   });
@@ -84,6 +85,43 @@ describe("token storage", () => {
     await expect(createToken(db, "one too many")).rejects.toMatchObject({
       code: "INVALID_REQUEST",
     });
+  });
+
+  it("keeps the cap when creates run in parallel", async () => {
+    for (let i = 0; i < TOKEN_LIMIT - 1; i++) await createToken(db, `t${i}`);
+    const results = await Promise.allSettled([createToken(db, "a"), createToken(db, "b")]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await listTokens(db)).toHaveLength(TOKEN_LIMIT);
+  });
+
+  it("only asks for a last-used write when the stored time is a minute old", () => {
+    expect(needsTouch({ id: "x", lastUsedAt: null }, 1_000_000)).toBe(true);
+    expect(needsTouch({ id: "x", lastUsedAt: 970_000 }, 1_000_000)).toBe(false);
+    expect(needsTouch({ id: "x", lastUsedAt: 939_000 }, 1_000_000)).toBe(true);
+  });
+
+  it("a failed last-used write doesn't fail the request", async () => {
+    const { token } = await createToken(db, "CI");
+    const failingUpdates = new Proxy(db, {
+      get(target, prop) {
+        if (prop === "prepare") {
+          return (sql: string) => {
+            if (sql.startsWith("UPDATE")) throw new Error("write failed");
+            return target.prepare(sql);
+          };
+        }
+        const value: unknown = Reflect.get(target, prop);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const res = await call(
+      "/api/history",
+      { ...ADMIN, HISTORY_DB: failingUpdates },
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    );
+    expect(res.status).toBe(200);
   });
 });
 
@@ -140,6 +178,22 @@ describe("/api/tokens", () => {
     });
     expect(del.status).toBe(401);
     expect(await listTokens(db)).toHaveLength(1);
+  });
+
+  it("a signed-in admin can manage tokens even when a bearer header is also sent", async () => {
+    const { token } = await createToken(db, "CI");
+    for (const authorization of [`Bearer ${token}`, "Bearer ms_wrong"]) {
+      const res = await call("/api/tokens", ADMIN, {
+        headers: { Cookie: cookie, Authorization: authorization },
+      });
+      expect(res.status).toBe(200);
+    }
+  });
+
+  it("explains that sign-in is needed", async () => {
+    const res = await call("/api/tokens", ADMIN, { headers: { Authorization: "Bearer ms_x" } });
+    expect(res.status).toBe(401);
+    expect((await res.json<ApiErrorBody>()).error.message).toBe("Sign in to manage API tokens");
   });
 
   it.each([[{}], [{ Origin: "https://evil.example" }]])(

@@ -131,7 +131,7 @@ export const openApiDocument = {
         operationId: "checkEmailGet",
         summary: "Check one address",
         description:
-          "Needs an API token (or the dashboard session). Checks made with a token are saved to History as `api`.",
+          "Needs an API token or the dashboard session. Checks made with a token are saved to History as `api`. The dashboard's own Check page may also check signed out (same-origin browser requests only); those checks aren't saved.",
         security: [{ bearerAuth: [] }, { cookieAuth: [] }],
         parameters: [
           {
@@ -157,7 +157,7 @@ export const openApiDocument = {
         operationId: "checkEmailPost",
         summary: "Check one address (JSON body)",
         description:
-          "Needs an API token (or the dashboard session). Checks made with a token are saved to History as `api`.",
+          "Needs an API token or the dashboard session. Checks made with a token are saved to History as `api`. The dashboard's own Check page may also check signed out (same-origin browser requests only); those checks aren't saved.",
         security: [{ bearerAuth: [] }, { cookieAuth: [] }],
         requestBody: {
           required: true,
@@ -463,7 +463,7 @@ export const openApiDocument = {
         type: "http",
         scheme: "bearer",
         description:
-          "An API token generated in Settings → API tokens. A wrong or revoked token is always a 401.",
+          "An API token generated in Settings → API tokens (needs the admin login). A wrong or revoked token is always a 401.",
       },
       cookieAuth: {
         type: "apiKey",

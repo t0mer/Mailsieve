@@ -153,6 +153,18 @@ describe("auth", () => {
     },
   );
 
+  it("a cross-origin page allowed by ALLOWED_ORIGINS still needs a token", async () => {
+    const { calls } = mockUpstream({ check: () => json(deliverable) });
+    const res = await call(
+      "/api/check?email=a@b.co",
+      { ALLOWED_ORIGINS: "https://app.example" },
+      { headers: { Origin: "https://app.example", "Sec-Fetch-Site": "cross-site" } },
+    );
+    expect(res.status).toBe(401);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("https://app.example");
+    expect(calls.check).toHaveLength(0);
+  });
+
   it("an API client with a token needs no browser headers", async () => {
     const email = uniqueEmail();
     mockUpstream({ check: () => asUpstream(email, deliverable) });
