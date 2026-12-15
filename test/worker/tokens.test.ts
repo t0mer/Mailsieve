@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ApiErrorBody, ApiTokenInfo, CreatedApiToken } from "../../shared/types";
+import { resetSchemaCache } from "../../worker/lib/db";
 import { createSession, SESSION_COOKIE } from "../../worker/lib/session";
 import {
   createToken,
@@ -12,7 +13,7 @@ import {
   TOKEN_LIMIT,
   touchToken,
 } from "../../worker/lib/tokens";
-import { call, denyLimiter } from "./helpers";
+import { call, denyLimiter, resetTokens } from "./helpers";
 
 const ADMIN = {
   ADMIN_USERNAME: "admin",
@@ -24,7 +25,7 @@ const db = env.HISTORY_DB;
 
 let cookie = "";
 beforeEach(async () => {
-  for (const t of await listTokens(db)) await revokeToken(db, t.id);
+  await resetTokens(db);
   const session = await createSession(
     {
       username: ADMIN.ADMIN_USERNAME,
@@ -85,6 +86,45 @@ describe("token storage", () => {
     await expect(createToken(db, "one too many")).rejects.toMatchObject({
       code: "INVALID_REQUEST",
     });
+  });
+
+  it("revoking keeps the row for usage but the token stops working", async () => {
+    const { token, entry } = await createToken(db, "CI");
+    expect(await revokeToken(db, entry.id)).toBe(true);
+    expect(await findToken(db, token)).toBeNull();
+    expect(await listTokens(db)).toEqual([]);
+    const row = await db
+      .prepare("SELECT name, revoked_at FROM api_tokens WHERE id = ?")
+      .bind(entry.id)
+      .first<{ name: string; revoked_at: number | null }>();
+    expect(row?.name).toBe("CI");
+    expect(row?.revoked_at).toEqual(expect.any(Number));
+    expect(await revokeToken(db, entry.id)).toBe(false);
+  });
+
+  it("revoked tokens don't count toward the cap", async () => {
+    const created = [];
+    for (let i = 0; i < TOKEN_LIMIT; i++) created.push(await createToken(db, `t${i}`));
+    await revokeToken(db, created[0]?.entry.id ?? "");
+    await expect(createToken(db, "replacement")).resolves.toMatchObject({
+      entry: { name: "replacement" },
+    });
+  });
+
+  it("upgrades a database from the previous release", async () => {
+    await listTokens(db);
+    await db.prepare("ALTER TABLE api_tokens DROP COLUMN revoked_at").run();
+    await db.prepare("DROP TABLE api_usage").run();
+    resetSchemaCache(db);
+    await expect(listTokens(db)).resolves.toEqual([]);
+    const col = await db
+      .prepare("SELECT 1 AS ok FROM pragma_table_info('api_tokens') WHERE name = 'revoked_at'")
+      .first<number>("ok");
+    expect(col).toBe(1);
+    const table = await db
+      .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'api_usage'")
+      .first<number>("ok");
+    expect(table).toBe(1);
   });
 
   it("keeps the cap when creates run in parallel", async () => {

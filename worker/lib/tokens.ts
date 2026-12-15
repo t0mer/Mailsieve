@@ -65,7 +65,7 @@ export async function createToken(db: D1Database, name: string): Promise<Created
   const { meta } = await db
     .prepare(
       `INSERT INTO api_tokens (id, name, prefix, token_hash, created_at)
-       SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM api_tokens) < ?`,
+       SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM api_tokens WHERE revoked_at IS NULL) < ?`,
     )
     .bind(row.id, row.name, row.prefix, await hashToken(token), row.created_at, TOKEN_LIMIT)
     .run();
@@ -83,7 +83,7 @@ export async function listTokens(db: D1Database): Promise<ApiTokenInfo[]> {
   await ensureSchema(db);
   const { results } = await db
     .prepare(
-      "SELECT id, name, prefix, created_at, last_used_at FROM api_tokens ORDER BY created_at DESC, rowid DESC",
+      "SELECT id, name, prefix, created_at, last_used_at FROM api_tokens WHERE revoked_at IS NULL ORDER BY created_at DESC, rowid DESC",
     )
     .all<Row>();
   return results.map(toInfo);
@@ -91,7 +91,11 @@ export async function listTokens(db: D1Database): Promise<ApiTokenInfo[]> {
 
 export async function revokeToken(db: D1Database, id: string): Promise<boolean> {
   await ensureSchema(db);
-  const { meta } = await db.prepare("DELETE FROM api_tokens WHERE id = ?").bind(id).run();
+  // Revoked rows stay so their names still label past usage.
+  const { meta } = await db
+    .prepare("UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
+    .bind(Date.now(), id)
+    .run();
   return meta.changes > 0;
 }
 
@@ -105,7 +109,7 @@ export async function findToken(db: D1Database, token: string): Promise<FoundTok
   if (!token.startsWith(TOKEN_PREFIX)) return null;
   await ensureSchema(db);
   const row = await db
-    .prepare("SELECT id, last_used_at FROM api_tokens WHERE token_hash = ?")
+    .prepare("SELECT id, last_used_at FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL")
     .bind(await hashToken(token))
     .first<{ id: string; last_used_at: number | null }>();
   return row ? { id: row.id, lastUsedAt: row.last_used_at } : null;
