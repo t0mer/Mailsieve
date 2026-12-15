@@ -40,8 +40,6 @@ export async function saveCheck(
 ): Promise<string> {
   await ensureSchema(db);
   const id = crypto.randomUUID();
-  // `cached` describes one response, not the check; store the check itself.
-  const stored: CheckResult = { ...result, cached: false };
   await db.batch([
     db
       .prepare(
@@ -54,8 +52,9 @@ export async function saveCheck(
         result.checkedAs ?? null,
         result.verdict,
         source,
-        JSON.stringify(stored),
-        new Date().toISOString(),
+        // A cache hit keeps its original time and `cached: true`, so old verdicts don't look new.
+        JSON.stringify(result),
+        result.checkedAt,
         Date.now(),
       ),
     db

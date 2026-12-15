@@ -1,6 +1,6 @@
 import type { AuthSession } from "@shared/types";
 import { useSyncExternalStore } from "react";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, onCheckNotSaved } from "@/lib/api";
 
 export type SessionState =
   { status: "loading" } | { status: "error"; error: unknown } | ({ status: "ready" } & AuthSession);
@@ -14,18 +14,34 @@ function set(next: SessionState): void {
   for (const listener of listeners) listener();
 }
 
+let latest = 0;
+
+/** Fetches the session; only the newest request may update the state. */
+function fetchSession(): Promise<void> {
+  const id = ++latest;
+  return apiRequest<AuthSession>("/api/auth/session").then(
+    (session) => {
+      if (id === latest) set({ status: "ready", ...session });
+    },
+    (error: unknown) => {
+      if (id === latest) set({ status: "error", error });
+    },
+  );
+}
+
 /** Re-reads the session from the server. Concurrent callers share one request. */
 export function refreshSession(): Promise<void> {
-  inflight ??= apiRequest<AuthSession>("/api/auth/session")
-    .then(
-      (session) => set({ status: "ready", ...session }),
-      (error: unknown) => set({ status: "error", error }),
-    )
-    .finally(() => {
-      inflight = null;
-    });
+  inflight ??= fetchSession().finally(() => {
+    inflight = null;
+  });
   return inflight;
 }
+
+// A signed-in check the server didn't save means the session may have ended
+// (expired, or signed out in another tab): re-read it so the UI catches up.
+onCheckNotSaved(() => {
+  if (state.status === "ready" && state.authenticated) void refreshSession();
+});
 
 /** Shows the loading state again and re-reads the session (error-state retry). */
 export function retrySession(): void {
@@ -42,7 +58,8 @@ export async function login(username: string, password: string): Promise<void> {
       body: JSON.stringify({ username, password }),
     },
   });
-  await refreshSession();
+  // A fresh request: one already in flight may predate the new cookie.
+  await fetchSession();
 }
 
 export async function logout(): Promise<void> {

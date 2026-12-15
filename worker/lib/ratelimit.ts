@@ -25,9 +25,17 @@ export function rateLimitKey(ip: string): string {
     .join(":")}::/64`;
 }
 
-/** Throws RATE_LIMITED (with Retry-After) when the per-IP limit is exceeded. */
-export async function enforceRateLimit(limiter: RateLimit, ip: string): Promise<void> {
-  const { success } = await limiter.limit({ key: rateLimitKey(ip) });
+/**
+ * Throws RATE_LIMITED (with Retry-After) when the per-IP limit is exceeded.
+ * A `scope` gives the endpoint its own bucket for the same IP.
+ */
+export async function enforceRateLimit(
+  limiter: RateLimit,
+  ip: string,
+  scope?: string,
+): Promise<void> {
+  const key = scope ? `${scope}:${rateLimitKey(ip)}` : rateLimitKey(ip);
+  const { success } = await limiter.limit({ key });
   if (!success) {
     throw new ApiError(
       "RATE_LIMITED",

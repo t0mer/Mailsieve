@@ -18,8 +18,8 @@ import { friendlyError } from "@/lib/error-copy";
 interface HistoryDetailSheetProps {
   entry: HistoryEntry | null;
   onClose: () => void;
-  /** Called after a successful re-check, which the server saved as a new entry. */
-  onRechecked: (email: string) => Promise<void>;
+  /** Called after a successful re-check; resolves to whether History gained a new entry. */
+  onRechecked: (email: string) => Promise<boolean>;
   onDelete: (entry: HistoryEntry) => void;
   /** Element to focus on close (the row that opened the sheet). Radix only restores to its own Trigger. */
   returnFocusTo: () => HTMLElement | null;
@@ -45,8 +45,8 @@ export function HistoryDetailSheet({
     try {
       await checkEmail(email, { fresh: true, signal: controller.signal });
       if (controller.signal.aborted) return;
-      await onRechecked(email);
-      toast.success("Re-checked and added to history");
+      if (await onRechecked(email)) toast.success("Re-checked and added to history");
+      else toast.warning("Re-checked, but the result wasn't saved to history");
     } catch (error) {
       if (!isAbortError(error)) toast.error(friendlyError(error).message);
     } finally {

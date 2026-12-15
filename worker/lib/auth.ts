@@ -34,11 +34,12 @@ const unauthorized = (message: string) =>
 /**
  * A request that sends an Authorization header must send the right bearer
  * token: a wrong one is a 401, never a silent fall back to anonymous.
- * Without the header, a valid session cookie makes the caller "session".
+ * Without the header (or with an empty "Bearer " from an unset shell
+ * variable), a valid session cookie makes the caller "session".
  */
 export async function identifyCaller(c: AppContext): Promise<Caller> {
   const header = c.req.header("Authorization");
-  if (header !== undefined && header.trim() !== "") {
+  if (header !== undefined && !/^(Bearer)?$/i.test(header.trim())) {
     const token = /^Bearer\s+(.+)$/i.exec(header)?.[1]?.trim();
     const expected = c.env.API_TOKEN;
     if (expected && token && safeEqual(token, expected)) return "token";

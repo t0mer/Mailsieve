@@ -27,7 +27,8 @@ export async function runCheck(
   const respond = async (result: CheckResult): Promise<CheckResult> => {
     const out: CheckResult =
       target === email ? { ...result, email } : { ...result, email, checkedAs: target };
-    await remember(c, out);
+    // Tells the dashboard whether this check reached History (a stale session doesn't).
+    c.header("X-Mailsieve-Saved", (await remember(c, out)) ? "true" : "false");
     return out;
   };
 
@@ -52,17 +53,19 @@ export async function runCheck(
 }
 
 /**
- * Saves a successful check for signed-in and API-token callers; anonymous
- * checks are not kept. Awaited (not waitUntil) so a History reload right after
+ * Saves a successful check for signed-in and API-token callers and returns
+ * whether it was saved; anonymous checks are not kept. Awaited (not waitUntil) so a History reload right after
  * the response already sees the entry. A failed save never fails the check.
  */
-async function remember(c: AppContext, result: CheckResult): Promise<void> {
+async function remember(c: AppContext, result: CheckResult): Promise<boolean> {
   const caller = c.get("caller");
-  if (caller !== "session" && caller !== "token") return;
+  if (caller !== "session" && caller !== "token") return false;
   try {
     await saveCheck(c.env.HISTORY_DB, result, caller === "token" ? "api" : "web");
+    return true;
   } catch (err) {
     c.get("log").warn("history save failed", { error: String(err) });
+    return false;
   }
 }
 

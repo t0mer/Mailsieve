@@ -2,7 +2,7 @@ import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { settingsStore } from "@/lib/settings";
-import { renderRoute, jsonResponse, makeResult, mockApi, SIGNED_OUT } from "./fixtures";
+import { renderRoute, jsonResponse, makeResult, mockApi, SIGNED_IN, SIGNED_OUT } from "./fixtures";
 
 function renderCheck() {
   return renderRoute("/");
@@ -166,6 +166,22 @@ describe("Check view", () => {
     expect(alert).toHaveTextContent(title);
     expect(alert).not.toHaveTextContent("internal detail");
     expect(within(alert).queryByRole("button", { name: "Try again" }) !== null).toBe(retryable);
+  });
+
+  it("re-reads the session when a signed-in check wasn't saved", async () => {
+    let signedIn = true;
+    mockApi({
+      "/api/auth/session": () => jsonResponse(signedIn ? SIGNED_IN : SIGNED_OUT),
+      "/api/check": () => {
+        signedIn = false; // e.g. signed out in another tab
+        return jsonResponse(makeResult(), 200, { "X-Mailsieve-Saved": "false" });
+      },
+    });
+    const user = userEvent.setup();
+    await renderCheck();
+    expect(screen.queryByText(/Checks aren.t saved/)).not.toBeInTheDocument();
+    await user.type(input(), "postmaster@gmail.com{Enter}");
+    expect(await screen.findByText(/Checks aren.t saved/)).toBeInTheDocument();
   });
 
   it("tells signed-out visitors that checks aren't saved", async () => {

@@ -100,9 +100,11 @@ export default function History() {
 
   /** After a re-check the server holds a new entry: show it in the open sheet. */
   const onRechecked = async (email: string) => {
+    const known = new Set(entries.map((e) => e.id));
     const fresh = await history.refresh();
-    const newest = fresh.find((e) => e.email === email);
-    if (newest) setSelectedId(newest.id);
+    const added = fresh.find((e) => e.email === email && !known.has(e.id));
+    if (added) setSelectedId(added.id);
+    return added !== undefined;
   };
 
   const resetFilters = () => {
@@ -212,7 +214,7 @@ export default function History() {
                 </Button>
               }
               title="Clear all history?"
-              description={`This permanently deletes all ${entries.length} saved checks from the server, including API checks.`}
+              description="This permanently deletes every saved check on the server, including API checks."
               confirmLabel="Clear history"
               onConfirm={() => {
                 history.clear().then(

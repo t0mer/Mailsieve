@@ -30,7 +30,7 @@ app.use("/api/*", async (c, next) => {
     origin: (origin) => (origins.includes(origin) ? origin : null),
     allowMethods: ["GET", "POST", "DELETE", "OPTIONS"],
     allowHeaders: ["Authorization", "Content-Type"],
-    exposeHeaders: ["Retry-After"],
+    exposeHeaders: ["Retry-After", "X-Mailsieve-Saved"],
     maxAge: 600,
   })(c, next);
 });

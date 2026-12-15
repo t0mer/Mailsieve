@@ -218,6 +218,18 @@ describe("History view", () => {
     await waitFor(() => expect(rowEmails()).toHaveLength(4));
   });
 
+  it("says so when a re-check wasn't saved", async () => {
+    seed();
+    mockServer({ "/api/check": () => jsonResponse(makeResult({ email: "bob@example.org" })) });
+    const user = userEvent.setup();
+    await renderHistory();
+    await user.click(screen.getByRole("button", { name: "View details for bob@example.org" }));
+    const sheet = await screen.findByRole("dialog");
+    await user.click(within(sheet).getByRole("button", { name: "Re-check" }));
+    expect(await screen.findByText(/wasn't saved to history/)).toBeInTheDocument();
+    expect(within(sheet).getByText("Undeliverable")).toBeInTheDocument();
+  });
+
   it("returns focus to the opening row when the sheet closes", async () => {
     seed();
     mockServer();

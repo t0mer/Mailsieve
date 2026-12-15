@@ -38,6 +38,8 @@ function parseRetryAfter(header: string | null): number | null {
 export interface RequestOptions {
   signal?: AbortSignal;
   init?: RequestInit;
+  /** Called with a successful response before its body is read. */
+  onResponse?: (response: Response) => void;
 }
 
 /**
@@ -61,6 +63,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     throw new ApiError("NETWORK", "Could not reach the Mailsieve API.", 0, null);
   }
 
+  if (response.ok) options.onResponse?.(response);
   if (response.status === 204) return null as T;
 
   let body: unknown = null;
@@ -104,10 +107,22 @@ export interface CheckOptions {
 }
 
 /** Checks one address. When signed in, the server also saves it to history. */
+let unsavedListener: (() => void) | null = null;
+
+/** Registers the callback for a check the server didn't save to History. */
+export function onCheckNotSaved(listener: (() => void) | null): void {
+  unsavedListener = listener;
+}
+
 export function checkEmail(email: string, options: CheckOptions = {}): Promise<CheckResult> {
   const params = new URLSearchParams({ email });
   if (options.fresh) params.set("fresh", "1");
-  return apiRequest<CheckResult>(`/api/check?${params.toString()}`, { signal: options.signal });
+  return apiRequest<CheckResult>(`/api/check?${params.toString()}`, {
+    signal: options.signal,
+    onResponse: (response) => {
+      if (response.headers.get("X-Mailsieve-Saved") === "false") unsavedListener?.();
+    },
+  });
 }
 
 export function isAbortError(error: unknown): boolean {

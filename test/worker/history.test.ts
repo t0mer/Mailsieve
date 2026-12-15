@@ -51,8 +51,11 @@ describe("saving checks", () => {
     mockUpstream({
       check: (url) => asUpstream(url.searchParams.get("email_address") ?? "", deliverable),
     });
-    expect((await check(a, { Cookie: cookie })).status).toBe(200);
-    expect((await check(b, { Authorization: `Bearer ${ADMIN.API_TOKEN}` })).status).toBe(200);
+    const web = await check(a, { Cookie: cookie });
+    expect(web.status).toBe(200);
+    expect(web.headers.get("X-Mailsieve-Saved")).toBe("true");
+    const api = await check(b, { Authorization: `Bearer ${ADMIN.API_TOKEN}` });
+    expect(api.headers.get("X-Mailsieve-Saved")).toBe("true");
 
     const entries = await list();
     expect(entries.map((e) => [e.email, e.source])).toEqual([
@@ -66,7 +69,28 @@ describe("saving checks", () => {
   it("does not save anonymous checks", async () => {
     const email = uniqueEmail();
     mockUpstream({ check: () => asUpstream(email, deliverable) });
-    expect((await check(email)).status).toBe(200);
+    const res = await check(email);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Mailsieve-Saved")).toBe("false");
+    expect(await list()).toEqual([]);
+  });
+
+  it("treats an expired or forged session cookie as anonymous, and says so", async () => {
+    const email = uniqueEmail();
+    mockUpstream({ check: () => asUpstream(email, deliverable) });
+    for (const bad of [`${cookie}x`, `${SESSION_COOKIE}=not.a-token`]) {
+      const res = await check(email, { Cookie: bad });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("X-Mailsieve-Saved")).toBe("false");
+    }
+    expect(await list()).toEqual([]);
+  });
+
+  it("an empty bearer header (unset shell variable) counts as no token", async () => {
+    const email = uniqueEmail();
+    mockUpstream({ check: () => asUpstream(email, deliverable) });
+    const res = await check(email, { Authorization: "Bearer " });
+    expect(res.status).toBe(200);
     expect(await list()).toEqual([]);
   });
 
@@ -101,6 +125,7 @@ describe("saving checks", () => {
       },
     );
     expect(res.status).toBe(200);
+    expect(res.headers.get("X-Mailsieve-Saved")).toBe("false");
   });
 
   it("a cache hit is saved too", async () => {
@@ -111,7 +136,11 @@ describe("saving checks", () => {
     const second = await call(`/api/check?email=${email}`, cached, { headers: { Cookie: cookie } });
     expect((await second.json<CheckResult>()).cached).toBe(true);
     expect(calls.check).toHaveLength(1);
-    expect(await list()).toHaveLength(2);
+    const entries = await list();
+    expect(entries).toHaveLength(2);
+    // The cached entry keeps the original check time and says it came from the cache.
+    expect(entries[0]).toMatchObject({ cached: true, checkedAt: entries[1]?.checkedAt });
+    expect(entries[1]?.cached).toBe(false);
   });
 });
 
@@ -123,12 +152,13 @@ describe("storage", () => {
         verdict: "unknown",
         reason: "",
         checks: {},
-        cached: true,
+        cached: false,
+        checkedAt: "2026-12-15T09:00:00.000Z",
       }) as unknown as CheckResult;
     for (const n of [1, 2, 3, 4, 5]) await saveCheck(db, result(`u${n}@x.co`), "web", 3);
     const entries = await listHistory(db);
     expect(entries.map((e) => e.email)).toEqual(["u5@x.co", "u4@x.co", "u3@x.co"]);
-    expect(entries.every((e) => e.cached === false)).toBe(true);
+    expect(entries.every((e) => e.checkedAt === "2026-12-15T09:00:00.000Z")).toBe(true);
   });
 });
 
@@ -145,6 +175,24 @@ describe("/api/history", () => {
   it("401 for a wrong bearer token", async () => {
     const res = await call("/api/history", ADMIN, { headers: { Authorization: "Bearer nope" } });
     expect(res.status).toBe(401);
+  });
+
+  it("has its own rate-limit bucket per IP", async () => {
+    const keys: string[] = [];
+    const spy = {
+      limit: async ({ key }: { key: string }) => {
+        keys.push(key);
+        return { success: true };
+      },
+    };
+    await call(
+      "/api/history",
+      { ...ADMIN, RATE_LIMITER: spy },
+      {
+        headers: { Cookie: cookie, "CF-Connecting-IP": "203.0.113.7" },
+      },
+    );
+    expect(keys).toEqual(["history:203.0.113.7"]);
   });
 
   it("is rate limited", async () => {
@@ -164,7 +212,11 @@ describe("/api/history", () => {
   });
 
   it("deletes one entry, then 404s for it", async () => {
-    const id = await saveCheck(db, { email: "a@b.co", verdict: "unknown" } as CheckResult, "web");
+    const id = await saveCheck(
+      db,
+      { email: "a@b.co", verdict: "unknown", checkedAt: "2026-12-15T09:00:00.000Z" } as CheckResult,
+      "web",
+    );
     const del = () =>
       call(`/api/history/${id}`, ADMIN, {
         method: "DELETE",
@@ -181,7 +233,11 @@ describe("/api/history", () => {
   });
 
   it("clears everything (token callers need no Origin)", async () => {
-    await saveCheck(db, { email: "a@b.co", verdict: "unknown" } as CheckResult, "api");
+    await saveCheck(
+      db,
+      { email: "a@b.co", verdict: "unknown", checkedAt: "2026-12-15T09:00:00.000Z" } as CheckResult,
+      "api",
+    );
     const res = await call("/api/history", ADMIN, {
       method: "DELETE",
       headers: { Authorization: `Bearer ${ADMIN.API_TOKEN}` },
@@ -193,7 +249,15 @@ describe("/api/history", () => {
   it.each([[{}], [{ Origin: "https://evil.example" }]])(
     "403 for a cross-site delete with a session %j",
     async (headers) => {
-      await saveCheck(db, { email: "a@b.co", verdict: "unknown" } as CheckResult, "web");
+      await saveCheck(
+        db,
+        {
+          email: "a@b.co",
+          verdict: "unknown",
+          checkedAt: "2026-12-15T09:00:00.000Z",
+        } as CheckResult,
+        "web",
+      );
       const res = await call("/api/history", ADMIN, {
         method: "DELETE",
         headers: { Cookie: cookie, ...headers },

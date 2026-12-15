@@ -85,6 +85,14 @@ const historyUnauthorized = errorResponse("Neither a valid bearer token nor a se
   message: "Sign in or send a valid bearer token",
 });
 
+const historyRateLimited = checkResponses["429"];
+
+/** Session callers must send a same-origin Origin header on DELETE. */
+const historyForbidden = errorResponse("Cross-site request with the session cookie", {
+  code: "FORBIDDEN",
+  message: "Cross-site request refused",
+});
+
 /** OpenAPI 3.1 description of the Mailsieve API (served at /api/openapi.json). */
 export const openApiDocument = {
   openapi: "3.1.0",
@@ -178,6 +186,7 @@ export const openApiDocument = {
             },
           },
           "401": historyUnauthorized,
+          "429": historyRateLimited,
         },
       },
       delete: {
@@ -185,7 +194,12 @@ export const openApiDocument = {
         operationId: "historyClear",
         summary: "Delete every saved check",
         security: [{ bearerAuth: [] }, { cookieAuth: [] }],
-        responses: { "204": { description: "Cleared" }, "401": historyUnauthorized },
+        responses: {
+          "204": { description: "Cleared" },
+          "401": historyUnauthorized,
+          "403": historyForbidden,
+          "429": historyRateLimited,
+        },
       },
     },
     "/api/history/{id}": {
@@ -207,10 +221,12 @@ export const openApiDocument = {
         responses: {
           "204": { description: "Deleted" },
           "401": historyUnauthorized,
+          "403": historyForbidden,
           "404": errorResponse("No entry with that id", {
             code: "NOT_FOUND",
             message: "No such history entry",
           }),
+          "429": historyRateLimited,
         },
       },
     },

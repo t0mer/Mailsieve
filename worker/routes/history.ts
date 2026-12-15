@@ -10,9 +10,14 @@ const NO_STORE = { "Cache-Control": "no-store" };
 const ID_PATTERN = /^[0-9a-f-]{36}$/;
 
 export const historyRoutes = new Hono<AppEnv>()
-  // Same limiter as /api/check, so bearer-token guessing is throttled here too.
+  // Rate limit first so bearer-token guessing is throttled here too. History has its
+  // own bucket per IP, so a Bulk run's checks can't lock the admin out of it.
   .use(async (c, next) => {
-    await enforceRateLimit(c.env.RATE_LIMITER, c.req.header("CF-Connecting-IP") ?? "unknown");
+    await enforceRateLimit(
+      c.env.RATE_LIMITER,
+      c.req.header("CF-Connecting-IP") ?? "unknown",
+      "history",
+    );
     const caller = await requireAuthenticated(c);
     // A browser session must prove the change comes from this site (CSRF).
     if (c.req.method !== "GET" && caller === "session") requireSameOrigin(c);
