@@ -1,5 +1,5 @@
 import { Check, ChevronDown, CircleHelp, Copy, Database, RotateCw, X } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import type { CheckResult } from "@shared/types";
@@ -79,6 +79,8 @@ interface ResultCardProps {
 
 export function ResultCard({ result, onCheck, showRecheck = false, className }: ResultCardProps) {
   const [rawOpen, setRawOpen] = useState(false);
+  const scoreId = useId();
+  const checksId = useId();
   const json = JSON.stringify(result, null, 2);
 
   const copyJson = async () => {
@@ -129,15 +131,15 @@ export function ResultCard({ result, onCheck, showRecheck = false, className }: 
       </CardHeader>
 
       <CardContent className="flex flex-col gap-5">
-        <section aria-labelledby="score-heading" className="flex flex-col gap-2">
-          <h3 id="score-heading" className="text-sm font-medium text-muted-foreground">
+        <section aria-labelledby={scoreId} className="flex flex-col gap-2">
+          <h3 id={scoreId} className="text-sm font-medium text-muted-foreground">
             Score
           </h3>
           <ScoreBar result={result} />
         </section>
 
-        <section aria-labelledby="checks-heading" className="flex flex-col gap-2">
-          <h3 id="checks-heading" className="text-sm font-medium text-muted-foreground">
+        <section aria-labelledby={checksId} className="flex flex-col gap-2">
+          <h3 id={checksId} className="text-sm font-medium text-muted-foreground">
             Checks
           </h3>
           <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">

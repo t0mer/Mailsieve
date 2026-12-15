@@ -38,3 +38,15 @@ export function readJson<T>(key: string, fallback: T): T {
 export function writeJson(key: string, value: unknown): void {
   writeString(key, JSON.stringify(value));
 }
+
+/** True when localStorage can be written (false in some private modes or when blocked). */
+export function isStorageAvailable(): boolean {
+  try {
+    const probe = "mailsieve-probe";
+    localStorage.setItem(probe, "1");
+    localStorage.removeItem(probe);
+    return true;
+  } catch {
+    return false;
+  }
+}
