@@ -1,4 +1,5 @@
-import type { ApiErrorBody, ApiErrorCode, HealthResponse } from "@shared/types";
+import type { ApiErrorBody, ApiErrorCode, CheckResult, HealthResponse } from "@shared/types";
+import { settingsStore } from "./settings";
 
 /** Error codes the client can produce on top of the API's own codes. */
 export type ClientErrorCode = ApiErrorCode | "NETWORK";
@@ -88,4 +89,23 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
 export function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
   return apiRequest<HealthResponse>("/api/health", { signal });
+}
+
+export interface CheckOptions {
+  fresh?: boolean;
+  signal?: AbortSignal;
+}
+
+/** Checks one address. Sends the saved bearer token, if any. */
+export function checkEmail(email: string, options: CheckOptions = {}): Promise<CheckResult> {
+  const params = new URLSearchParams({ email });
+  if (options.fresh) params.set("fresh", "1");
+  return apiRequest<CheckResult>(`/api/check?${params.toString()}`, {
+    signal: options.signal,
+    token: settingsStore.get().apiToken.trim() || null,
+  });
+}
+
+export function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
 }

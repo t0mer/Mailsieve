@@ -3,6 +3,13 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { installMatchMedia } from "./media";
 
+// jsdom lacks ResizeObserver, which Radix (Switch, popper) uses for sizing.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 beforeEach(() => {
   window.scrollTo = () => {};
   installMatchMedia();

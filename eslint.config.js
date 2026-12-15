@@ -16,6 +16,8 @@ export default tseslint.config(
     extends: [reactHooks.configs.flat.recommended, jsxA11y.flatConfigs.strict],
     rules: {
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
+      // Scrollable regions must be keyboard-focusable (WCAG 2.1.1); allow tabIndex on role="region".
+      "jsx-a11y/no-noninteractive-tabindex": ["error", { tags: [], roles: ["tabpanel", "region"] }],
     },
   },
   {
